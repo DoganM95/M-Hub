@@ -17,6 +17,7 @@ To update, replace `Mouse9.exe` with the new one and start it. It closes the old
 - **Buttons:** keyboard shortcuts, macros, mouse actions, text, opening apps or links, switching profiles, precision aim, or nothing at all. A second set of assignments is available while a shift button is held.
 - **Macros:** record keys or build them step by step. Play once, repeat while held, switch on and off, or run separate steps for press, hold and release.
 - **Profiles:** pick an app from the list of installed and open apps, and its profile switches on whenever that app is in front. The taskbar, Start, Alt+Tab and similar parts of Windows do not count as switching apps. Rename in place (F2 or double-click), right-click for more, export and import single profiles.
+- **Hover activation (X-Mouse):** turn Windows' "activate the window under the pointer" on or off, set its delay (100 ms unless Windows already has one) and whether the window comes to the front. Mouse9 shows what Windows is set to, follows changes made elsewhere, and warns while it is off, because shortcuts and profiles then follow the last clicked window instead of the one under the pointer.
 - **Undo:** Ctrl+Z, or the Undo button after a delete, takes back the last change.
 - **Backups:** every change is copied to your OneDrive folder, or any folder you choose. The last 30 versions per PC are kept.
 - **Old profiles:** imports `.pr0` files from the original Mad Catz software.

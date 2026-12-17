@@ -11,7 +11,7 @@
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
         <RadioButton x:Name="NavProfiles" Style="{StaticResource Tab}" GroupName="nav" Content="Buttons" Tag="PageProfiles" IsChecked="True" Checked="Nav"/>
         <RadioButton x:Name="NavMacros" Style="{StaticResource Tab}" GroupName="nav" Content="Macros" Tag="PageMacros" Checked="Nav"/>
-        <RadioButton Style="{StaticResource Tab}" GroupName="nav" Content="Settings" Tag="PageSettings" Checked="Nav"/>
+        <RadioButton x:Name="NavSettings" Style="{StaticResource Tab}" GroupName="nav" Content="Settings" Tag="PageSettings" Checked="Nav"/>
         <RadioButton x:Name="NavCheck" Style="{StaticResource Tab}" GroupName="nav" Content="Button check" Tag="PageCheck" Checked="Nav"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -33,9 +33,10 @@
         <DockPanel Margin="14,10,0,16">
           <DockPanel DockPanel.Dock="Top" Margin="10,0,0,8"><Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="NewProfile" ToolTip="New profile" AutomationProperties.Name="New profile" Padding="8,7"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Icons}" FontSize="13"/></Button>
             <TextBlock Text="Profiles" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel>
-          <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" CornerRadius="12" Padding="14,12" Margin="0,12,0,0"><DockPanel>
+          <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" CornerRadius="12" Padding="14,12" Margin="0,12,0,0"><StackPanel><DockPanel>
             <CheckBox x:Name="AutoSwitch" DockPanel.Dock="Right" VerticalAlignment="Center" Checked="AutoSwitchChanged" Unchecked="AutoSwitchChanged" Width="38" AutomationProperties.Name="Switch profile with the active app"/>
-            <StackPanel><TextBlock Text="Auto switch" FontWeight="SemiBold"/><TextBlock Text="Follows the app in front" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,1,0,0"/></StackPanel></DockPanel></Border>
+            <StackPanel><TextBlock Text="Auto switch" FontWeight="SemiBold"/><TextBlock Text="Follows the app in front" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,1,0,0"/></StackPanel></DockPanel>
+            <Button x:Name="HoverWarning" Style="{StaticResource Quiet}" Visibility="Collapsed" HorizontalAlignment="Left" Margin="-8,8,0,-4" Padding="8,5" Click="OpenHoverSettings" AutomationProperties.Name="Hover activation is off" ToolTip="Windows does not activate the window under the pointer, so shortcuts and profiles follow the last clicked window. Click to change it."><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7BA;" FontFamily="{StaticResource Icons}" Foreground="{StaticResource Accent}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Hover activation is off" Foreground="{StaticResource Accent}" FontSize="12"/></StackPanel></Button></StackPanel></Border>
           <ListBox x:Name="ProfileList" SelectionChanged="ProfilePicked" MouseDoubleClick="ProfileDoubleClick"><ListBox.ContextMenu><ContextMenu Opened="FillProfileMenu"/></ListBox.ContextMenu></ListBox></DockPanel>
         <DockPanel Grid.Column="1" Margin="28,10,28,20">
           <DockPanel DockPanel.Dock="Top" LastChildFill="False" Height="44">

@@ -8,7 +8,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.11.3")]
+[assembly: System.Reflection.AssemblyVersion("0.12.0")]
 [assembly: System.Reflection.AssemblyTitle("Mouse9")]
 [assembly: System.Reflection.AssemblyProduct("Mouse9")]
 

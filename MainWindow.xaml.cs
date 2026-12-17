@@ -21,6 +21,7 @@ namespace Mouse9
     public partial class MainWindow : Window
     {
         readonly App app; Config Cfg => app.Cfg;
+        (bool, int, bool) hover; // hover activation as Windows had it when the settings were shown
         Profile profile; string control; Macro macro; KeyRecorder recorder; bool filling; TextBox title, nameBox;
         // Lists and the drawing are rebuilt a moment after an edit and never while a mouse button is down. Rebuilding at once would remove the very thing that is being clicked.
         readonly DispatcherTimer refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
@@ -38,12 +39,13 @@ namespace Mouse9
             statusTimer.Tick += (s, e) => UpdateStatus(); statusTimer.Start(); UpdateStatus();
             Deactivated += (s, e) => StopRecording(); // the recorder holds back every key, so it must never outlive our focus
             Closed += (s, e) => { StopRecording(); EndCheck(); statusTimer.Stop(); app.Engine.ProfileChanged -= onProfile; app.Input.Signal -= onSignal; };
-            SourceInitialized += (s, e) => { int on = 1, black = 0; var h = new WindowInteropHelper(this).Handle; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref black, 4); }; // dark title bar, black on Windows 11
+            SourceInitialized += (s, e) => { int on = 1, black = 0; var h = new WindowInteropHelper(this).Handle; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref black, 4);
+                HwndSource.FromHwnd(h).AddHook((IntPtr w, int m, IntPtr wp, IntPtr lp, ref bool done) => { if (m == 0x1A) Dispatcher.BeginInvoke(new Action(HoverChanged)); return IntPtr.Zero; }); }; // 0x1A: a Windows setting changed. Dark title bar, black on Windows 11
             StateChanged += (s, e) => { bool max = WindowState == WindowState.Maximized; Frame.Margin = new Thickness(max ? 8 : 0); MaxButton.Content = max ? "\uE923" : "\uE922"; }; // a maximised window reaches 8 units past the screen edge
             var area = SystemParameters.WorkArea; Width = Math.Max(MinWidth, Math.Min(Width, area.Width - 40)); Height = Math.Max(MinHeight, Math.Min(Height, area.Height - 40));
             refresh.Tick += (s, e) => { if (Mouse.LeftButton == MouseButtonState.Pressed) return; refresh.Stop(); Draw(); FillProfiles(); FillMacroList(); ShowPaused(); };
             PreviewMouseDown += (s, e) => { if (Keyboard.FocusedElement is TextBox t && !t.IsMouseOver) Blur(); }; // clicking anywhere else finishes typing
-            PreviewKeyDown += OnKeys; title = Box("", v => Rename(profile, v), required: true); title.Style = (Style)FindResource("TitleBox"); title.MaxWidth = 320; Named(title, "Profile name"); TitleHost.Content = title;
+            PreviewKeyDown += OnKeys; ShowHoverWarning(); title = Box("", v => Rename(profile, v), required: true); title.Style = (Style)FindResource("TitleBox"); title.MaxWidth = 320; Named(title, "Profile name"); TitleHost.Content = title;
             ViewTop.Content = Mini("mouse-top.svg"); ViewSide.Content = Mini("mouse-side.svg"); RefreshAll();
         }
         void Minimise(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -60,6 +62,10 @@ namespace Mouse9
             else if (ProfileList.IsKeyboardFocusWithin && e.Key == Key.Delete) { e.Handled = true; DeleteProfile(profile); }
         }
         void UndoClicked(object s, RoutedEventArgs e) => Undo();
+        static (bool, int, bool) HoverNow => (Native.HoverActivate, Native.HoverDelay, Native.HoverRaise);
+        void ShowHoverWarning() => HoverWarning.Visibility = Native.HoverActivate ? Visibility.Collapsed : Visibility.Visible;
+        void HoverChanged() { ShowHoverWarning(); if (PageSettings.Visibility == Visibility.Visible && HoverNow != hover && Mouse.LeftButton == MouseButtonState.Released) FillSettings(); } // changed outside Mouse9
+        void OpenHoverSettings(object s, RoutedEventArgs e) => NavSettings.IsChecked = true;
         void Undo() { StopRecording(); if (app.Undo()) { RefreshAll(); Say("Undone."); } else Say("Nothing to undo."); }
         void Resume(object s, RoutedEventArgs e) { app.Engine.Paused = false; if (PageSettings.Visibility == Visibility.Visible) FillSettings(); }
         void ShowPaused() => PausedButton.Visibility = app.Engine.Paused && step < 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -391,9 +397,9 @@ namespace Mouse9
             if (c == "Left" && b.Kind != Kind.Default && !Engine.HasLeftClick(profile)) Add(T("Not active yet: first give another button the “Left click” mouse action, so you can always click.", 13, "Accent", false, 14));
         }
         static FrameworkElement Pad(FrameworkElement e) { e.Margin = new Thickness(0, 10, 0, 0); e.HorizontalAlignment = HorizontalAlignment.Left; return e; }
-        UIElement Speed(int value, int min, Func<int, string> text, Action<int> changed)
+        UIElement Speed(int value, int min, Func<int, string> text, Action<int> changed, int max = 20)
         {
-            var t = T(text(value)); t.Width = 110; t.TextAlignment = TextAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(t, Dock.Right); var s = new Slider { Minimum = min, Maximum = 20, Value = value, IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1 };
+            var t = T(text(value)); t.Width = 110; t.TextAlignment = TextAlignment.Right; t.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(t, Dock.Right); var s = new Slider { Minimum = min, Maximum = max, Value = value, IsSnapToTickEnabled = true, TickFrequency = 1, SmallChange = 1 };
             var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) }; later.Tick += (o, e) => { later.Stop(); changed((int)s.Value); };
             s.ValueChanged += (o, e) => { t.Text = text((int)s.Value); later.Stop(); later.Start(); }; return new DockPanel { Children = { t, s } };
         }
@@ -503,6 +509,14 @@ namespace Mouse9
                 body = new StackPanel(); var card = Card(body, 22); Grid.SetColumn(card, 1); var left = new StackPanel { Margin = new Thickness(0, 6, 36, 0), Children = { T(title, 18, "Text", true, 0, 6), T(text, 13, "Muted") } };
                 SettingsPanel.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 20), ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(320) }, new ColumnDefinition() }, Children = { left, card } });
             }
+            hover = HoverNow; var (on, delay, raise) = hover; if (!on && delay == 0) delay = 100; // Windows starts at 0; 100 ms keeps windows from flicking past on the way
+            Section("Hover activation", "Also called X-Mouse. The window under the pointer becomes the active one, so your shortcuts and the auto switch go to the app you point at. This is a Windows setting: it stays as it is when Mouse9 is closed.");
+            var act = new CheckBox { Content = "Activate the window under the pointer", IsChecked = on }; var front = new CheckBox { Content = "Also bring it to the front", IsChecked = raise };
+            var wait = Speed((delay + 5) / 10, 0, v => v == 0 ? "No delay" : v * 10 + " ms", v => { Native.HoverDelay = v * 10; hover = HoverNow; }, 100); Named(wait, "Delay");
+            var warn = T("Hover activation is off, so shortcuts go to the window you last clicked, and the profile follows that window, even while the pointer is over another app. Turn it on for Mouse9 to work as intended.", 13, "Accent", false, 12); warn.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            OnToggle(act, () => { bool v = act.IsChecked == true; if (v) Native.HoverDelay = (int)((DockPanel)wait).Children.OfType<Slider>().First().Value * 10; Native.HoverActivate = v; hover = HoverNow; warn.Visibility = v ? Visibility.Collapsed : Visibility.Visible; ShowHoverWarning(); });
+            OnToggle(front, () => { Native.HoverRaise = front.IsChecked == true; hover = HoverNow; });
+            Add(Row(act)); Add(warn); Add(T("Delay before it activates", 13, "Muted", false, 18, 4)); Add(wait); Add(Pad(Row(front)));
             Section("Cloud backup", Cfg.BackupFolder == "" ? "Choose a folder inside OneDrive, Google Drive or Dropbox. Every change is then backed up there automatically." : $"Every change is saved about 20 seconds later, and your cloud app uploads it. The last {Store.KeepBackups} versions are kept.");
             if (Cfg.BackupFolder != "") { var g = Glyph("\uE753", 20, "Text"); g.Margin = new Thickness(0, 0, 14, 0); Add(new DockPanel { Margin = new Thickness(0, 0, 0, 16), Children = { g, T(Cfg.BackupFolder, 13.5) } }); }
             if (app.LastBackupProblem != null) Add(T("The last backup failed: " + app.LastBackupProblem, 13, "Accent", false, 0, 12));
