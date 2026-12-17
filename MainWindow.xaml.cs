@@ -37,13 +37,54 @@ namespace Mouse9
             Deactivated += (s, e) => StopRecording(); // the recorder holds back every key, so it must never outlive our focus
             Closed += (s, e) => { StopRecording(); EndCheck(); statusTimer.Stop(); app.Engine.ProfileChanged -= onProfile; app.Input.Signal -= onSignal; };
             SourceInitialized += (s, e) => { int on = 1, black = 0; var h = new WindowInteropHelper(this).Handle; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref black, 4); }; // dark title bar, black on Windows 11
-            RefreshAll();
+            StateChanged += (s, e) => { bool max = WindowState == WindowState.Maximized; Frame.Margin = new Thickness(max ? 8 : 0); MaxButton.Content = max ? "\uE923" : "\uE922"; }; // a maximised window reaches 8 units past the screen edge
+            var area = SystemParameters.WorkArea; Width = Math.Max(MinWidth, Math.Min(Width, area.Width - 40)); Height = Math.Max(MinHeight, Math.Min(Height, area.Height - 40));
+            ViewTop.Content = Mini("mouse-top.svg"); ViewSide.Content = Mini("mouse-side.svg"); RefreshAll();
         }
+        void Minimise(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+        void Maximise(object s, RoutedEventArgs e) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        void CloseClicked(object s, RoutedEventArgs e) => Close();
 
         // ---------- small building blocks ----------
         Brush B(string k) => (Brush)FindResource(k);
-        TextBlock T(string s, double size = 13, string color = "Text", bool bold = false, double top = 0, double bottom = 0) => new TextBlock { Text = s, FontSize = size, Foreground = B(color), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, bottom) };
-        TextBlock Label(string s) => T(s, 12, "Muted", false, 16, 6);
+        TextBlock T(string s, double size = 13, string color = "Text", bool bold = false, double top = 0, double bottom = 0) => new TextBlock { Text = s, FontSize = size, Foreground = B(color), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, FontFamily = size >= 17 ? (FontFamily)FindResource("Display") : FontFamily, Margin = new Thickness(0, top, 0, bottom) };
+        TextBlock OneLine(TextBlock t) { t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; return t; }
+        TextBlock Glyph(string code, double size = 14, string color = "Muted") => new TextBlock { Text = code, FontFamily = (FontFamily)FindResource("Icons"), FontSize = size, Foreground = B(color), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        static void Named(DependencyObject o, string name) => System.Windows.Automation.AutomationProperties.SetName(o, name);
+        static void Fade(UIElement e) { if (SystemParameters.ClientAreaAnimation) e.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))); }
+        TextBlock Label(string s) => T(s, 12, "Muted", false, 20, 8);
+        Button IconBtn(string code, string tip, Action click, bool on = true) { var b = Btn("", click, "Quiet"); b.Content = Glyph(code, 12); b.Padding = new Thickness(8, 7, 8, 7); b.ToolTip = tip; b.IsEnabled = on; Named(b, tip); return b; }
+        Border Card(UIElement child, double pad = 20) => new Border { Background = B("Panel"), CornerRadius = new CornerRadius(14), Padding = new Thickness(pad), Child = child };
+        // Keys drawn as keycaps: Ctrl + W
+        Border Cap(string s, double size = 14) => new Border { Background = B("KeyFill"), BorderBrush = B("Edge"), BorderThickness = new Thickness(1, 1, 1, 3), CornerRadius = new CornerRadius(6), Padding = new Thickness(size * 0.7, size * 0.3, size * 0.7, size * 0.3), MinWidth = size * 2.4, Child = new TextBlock { Text = s, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = B("Text"), HorizontalAlignment = HorizontalAlignment.Center } };
+        WrapPanel Caps(IEnumerable<int> keys, double size = 14)
+        {
+            var w = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center }; foreach (var k in keys) { if (w.Children.Count > 0) w.Children.Add(new TextBlock { Text = "+", FontSize = size, Foreground = B("Muted"), Margin = new Thickness(7, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center }); var c = Cap(KeyNames.Of(k), size); c.Margin = new Thickness(0, 3, 0, 3); w.Children.Add(c); }
+            return w;
+        }
+
+        // The app's own dialog. Pass no = null for a message with one button.
+        Task<bool> Ask(string title, string text, string yes, string no = "Cancel", bool danger = false)
+        {
+            var done = new TaskCompletionSource<bool>(); var before = Keyboard.FocusedElement; KeyEventHandler esc = null;
+            void End(bool r) { Shade.PreviewKeyDown -= esc; Shade.Visibility = Visibility.Collapsed; Dialog.Child = null; before?.Focus(); done.TrySetResult(r); }
+            esc = (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; End(false); } }; Shade.PreviewKeyDown += esc;
+            var ok = Btn(yes, () => End(true), danger ? "Live" : "Primary"); var cancel = Btn(no ?? "", () => End(false)); cancel.Background = B("Hover"); var row = no == null ? Row(ok) : Row(cancel, ok); row.HorizontalAlignment = HorizontalAlignment.Right; row.Margin = new Thickness(0, 24, 0, 0);
+            Dialog.Child = new StackPanel { Children = { T(title, 19, "Text", true, 0, 8), new ScrollViewer { MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = T(text, 13.5, "Muted") }, row } };
+            Shade.Visibility = Visibility.Visible; Fade(Shade); Dispatcher.BeginInvoke(new Action(() => ok.Focus()), DispatcherPriority.Input); return done.Task;
+        }
+
+        // Real app icons; a letter until the icon is found, or when there is none.
+        static readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        FrameworkElement AppIcon(Profile p, double size)
+        {
+            var exe = p.Apps.FirstOrDefault(); var box = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.28), Background = B("Raised") };
+            if (p.Id == Cfg.DefaultProfile) { box.Child = Glyph("\uE80F", size * 0.45, "Text"); return box; }
+            box.Child = new TextBlock { Text = p.Name.Length > 0 ? p.Name.Substring(0, 1).ToUpper() : "", FontSize = size * 0.42, FontWeight = FontWeights.SemiBold, Foreground = B("Muted"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            void Show(ImageSource i) { if (i == null) return; box.Background = Brushes.Transparent; var img = new Image { Source = i }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality); box.Child = img; }
+            async void Load() { var i = await Task.Run(() => Native.AppIcon(exe)); icons[exe] = i; Show(i); }
+            if (exe != null) { if (icons.TryGetValue(exe, out var known)) Show(known); else Load(); } return box;
+        }
         Button Btn(string s, Action click, string style = null) { var b = new Button { Content = s }; if (style != null) b.Style = (Style)FindResource(style); b.Click += (o, e) => click(); return b; }
         StackPanel Row(params UIElement[] e) { var r = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var x in e) { if (x is FrameworkElement f && r.Children.Count > 0) f.Margin = new Thickness(8, f.Margin.Top, 0, f.Margin.Bottom); r.Children.Add(x); } return r; }
         TextBox Box(string text, Action<string> changed, bool multi = false)
@@ -57,7 +98,7 @@ namespace Mouse9
             var c = new ComboBox(); foreach (var (name, value) in items) { var i = new ComboBoxItem { Content = name, Tag = value }; c.Items.Add(i); if (Equals(value, selected)) c.SelectedItem = i; }
             c.SelectionChanged += (s, e) => { if (c.SelectedItem is ComboBoxItem i) changed((V)i.Tag); }; return c;
         }
-        public void Say(string s) { ToastText.Text = s; Toast.Visibility = Visibility.Visible; toastTimer.Stop(); toastTimer.Start(); }
+        public void Say(string s) { ToastText.Text = s; Toast.Visibility = Visibility.Visible; Fade(Toast); toastTimer.Stop(); toastTimer.Start(); }
         void Commit() { app.Changed(); Draw(); }
 
         public void RefreshAll()
@@ -68,13 +109,14 @@ namespace Mouse9
         void Nav(object s, RoutedEventArgs e)
         {
             if (PageCheck == null) return; StopRecording(); EndCheck(); var tag = (string)((FrameworkElement)s).Tag;
-            foreach (var p in new FrameworkElement[] { PageProfiles, PageMacros, PageSettings, PageCheck }) p.Visibility = p.Name == tag ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var p in new FrameworkElement[] { PageProfiles, PageMacros, PageSettings, PageCheck }) { bool on = p.Name == tag; if (on && p.Visibility != Visibility.Visible) Fade(p); p.Visibility = on ? Visibility.Visible : Visibility.Collapsed; }
             if (tag == "PageMacros") FillMacros(); if (tag == "PageSettings") FillSettings(); if (tag == "PageCheck") FillCheck(); if (tag == "PageProfiles") { Draw(); FillEditor(); }
         }
         async void UpdateStatus()
         {
             var (on, battery) = await Task.Run(() => Native.MouseStatus());
-            StatusDot.Fill = B(on ? "Good" : "Muted"); StatusText.Text = on ? "M.O.U.S.9 connected" + (battery >= 0 ? $", battery {battery}%" : "") : "M.O.U.S.9 not connected";
+            StatusDot.Fill = B(on ? "Good" : "Muted"); StatusText.Text = "M.O.U.S.9"; StatusText.Foreground = B(on ? "Text" : "Muted"); Status.ToolTip = on ? "Connected" : "Not connected"; bool power = on && battery >= 0;
+            BatteryText.Text = power ? battery + "%" : on ? "" : "Not connected"; BatteryIcon.Text = power ? (battery >= 95 ? "\uE83F" : ((char)(0xE850 + battery / 10)).ToString()) : ""; BatteryIcon.Foreground = B(power && battery < 20 ? "Accent" : "Muted");
         }
         static void OnToggle(CheckBox c, Action a) { c.Checked += (s, e) => a(); c.Unchecked += (s, e) => a(); }
         void AutoSwitchChanged(object s, RoutedEventArgs e) { if (Cfg.AutoSwitch == (AutoSwitch.IsChecked == true)) return; Cfg.AutoSwitch = !Cfg.AutoSwitch; app.Changed(); if (Cfg.AutoSwitch) app.Input.CheckForeground(); }
@@ -85,10 +127,10 @@ namespace Mouse9
             filling = true; ProfileList.Items.Clear(); var active = app.Engine.Current.Id;
             foreach (var p in Cfg.Profiles.OrderByDescending(p => p.Id == Cfg.DefaultProfile).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
             {
-                var name = T(p.Name, 13.5); name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
-                var sub = T(p.Id == Cfg.DefaultProfile ? "Used when no other app matches" : p.Apps.Count == 0 ? "No app linked" : string.Join(", ", p.Apps.Select(x => Path.GetFileNameWithoutExtension(x))), 11.5, "Muted"); sub.TextWrapping = TextWrapping.NoWrap; sub.TextTrimming = TextTrimming.CharacterEllipsis;
-                var d = new DockPanel(); if (p.Id == active) { var dot = new Ellipse { Width = 8, Height = 8, Fill = B("Accent"), ToolTip = "Active now" }; DockPanel.SetDock(dot, Dock.Right); d.Children.Add(dot); }
-                d.Children.Add(new StackPanel { Children = { name, sub } });
+                var name = OneLine(T(p.Name, 13.5)); var sub = OneLine(T(p.Id == Cfg.DefaultProfile ? "Everywhere else" : p.Apps.Count == 0 ? "No app linked" : string.Join(", ", p.Apps.Select(x => Path.GetFileNameWithoutExtension(x))), 11.5, "Muted", false, 1));
+                var d = new DockPanel(); var icon = AppIcon(p, 32); icon.Margin = new Thickness(0, 0, 12, 0); d.Children.Add(icon);
+                if (p.Id == active) { var dot = new Ellipse { Width = 7, Height = 7, Fill = B("Good"), ToolTip = "Active now", Margin = new Thickness(8, 0, 2, 0) }; DockPanel.SetDock(dot, Dock.Right); d.Children.Add(dot); }
+                d.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, sub } });
                 var i = new ListBoxItem { Content = d, Tag = p }; System.Windows.Automation.AutomationProperties.SetName(i, p.Name); ProfileList.Items.Add(i); if (p == profile) ProfileList.SelectedItem = i;
             }
             filling = false;
@@ -123,52 +165,77 @@ namespace Mouse9
         static string Short(string s) { try { var n = Path.GetFileNameWithoutExtension(s.Trim().Trim('"')); return n == "" || s.Contains("://") ? s : n; } catch (ArgumentException) { return s; } }
 
         // ---------- the mouse ----------
-        // Where each label sits, per view. Where its line ends comes from the drawing itself (data-pin in Assets/*.svg).
-        const double CardW = 180, CardH = 58;
-        static readonly Dictionary<string, Point> TopCards = new Dictionary<string, Point>
+        // One callout per physical part, so each part needs only one line. The line ends at the data-pin of "pin" in Assets/*.svg.
+        static readonly (bool side, string place, string title, string pin, string[] ids)[] Callouts =
         {
-            ["TiltLeft"] = new Point(0, 10), ["Left"] = new Point(0, 200), // ordered so that no two lines cross
-            ["Right"] = new Point(580, 0), ["WheelUp"] = new Point(580, 92), ["TiltRight"] = new Point(580, 184), ["Middle"] = new Point(580, 276), ["WheelDown"] = new Point(580, 368), ["Centre"] = new Point(580, 460)
+            (false, "left", "Left click", "Left", new[] { "Left" }), (false, "left", "Centre button", "Centre", new[] { "Centre" }), (false, "right", "Right click", "Right", new[] { "Right" }),
+            (false, "right", "Scroll wheel", "TiltRight", new[] { "WheelUp", "Middle", "WheelDown", "TiltLeft", "TiltRight" }),
+            (true, "flagleft", "Forward", "Forward", new[] { "Forward" }), (true, "above", "Thumb wheel", "ThumbLeft", new[] { "ThumbLeft", "ThumbRight" }), (true, "flagright", "Back", "Back", new[] { "Back" }), (true, "below", "Precision aim", "Precision", new[] { "Precision" })
         };
-        static readonly Dictionary<string, Point> SideCards = new Dictionary<string, Point>
-        { ["Forward"] = new Point(0, 20), ["ThumbLeft"] = new Point(193, 20), ["ThumbRight"] = new Point(387, 20), ["Back"] = new Point(580, 20), ["Precision"] = new Point(243, 452) };
-        void ViewPicked(object s, RoutedEventArgs e) { if (Stage != null && app != null) Draw(); }
+        static readonly Dictionary<string, string> Direction = new Dictionary<string, string> { ["WheelUp"] = "\uE74A", ["Middle"] = "\uE915", ["WheelDown"] = "\uE74B", ["TiltLeft"] = "\uE72B", ["TiltRight"] = "\uE72A", ["ThumbLeft"] = "\uE72B", ["ThumbRight"] = "\uE72A" };
+        static void Place(SvgArt a, double k, double x, double y) => a.Canvas.RenderTransform = new MatrixTransform(k, 0, 0, k, x - a.Box.X * k, y - a.Box.Y * k);
+        static UIElement Mini(string file) { var a = new SvgArt(file); foreach (UIElement e in a.Canvas.Children) { e.Effect = null; e.IsHitTestVisible = false; } Place(a, 1, 0, 0); return new Viewbox { Height = 34, Width = 52, Child = new Canvas { Width = a.Box.Width, Height = a.Box.Height, Children = { a.Canvas } } }; }
+        void Light(SvgArt a, string id) { if (id != null && a.Parts.TryGetValue(id, out var part)) foreach (var s in part) { s.Fill = B("AccentFill"); s.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0xFF, 0x6A, 0x3D), ShadowDepth = 0, BlurRadius = 22, Opacity = 0.75 }; } }
+
+        void StageSized(object s, SizeChangedEventArgs e) => Draw();
+        void ViewPicked(object s, RoutedEventArgs e) { if (Stage != null && app != null) { Draw(); Fade(Stage); } }
         void PickControl(string id)
         {
             StopRecording(); control = id; bool side = ViewSide.IsChecked == true;
-            if (!(side ? SideCards : TopCards).ContainsKey(id)) { if (side) ViewTop.IsChecked = true; else ViewSide.IsChecked = true; } else Draw(); // show the view that has its label
+            if (!Callouts.Any(c => c.side == side && c.ids.Contains(id))) { if (side) ViewTop.IsChecked = true; else ViewSide.IsChecked = true; } else Draw(); // show the view that has its label
             FillEditor();
         }
 
         void Draw()
         {
-            if (Stage == null) return; ProfileTitle.Text = profile.Name; Stage.Children.Clear();
-            bool side = ViewSide.IsChecked == true; var cards = side ? SideCards : TopCards; var art = new SvgArt(side ? "mouse-side.svg" : "mouse-top.svg");
-            double k = side ? 720 / art.Box.Width : 500 / art.Box.Height, ox = (Stage.Width - art.Box.Width * k) / 2 - art.Box.X * k, oy = (side ? 120 : 10) - art.Box.Y * k;
-            art.Canvas.RenderTransform = new MatrixTransform(k, 0, 0, k, ox, oy); Stage.Children.Add(art.Canvas);
-            foreach (var part in art.Parts) foreach (var shape in part.Value)
+            if (Stage == null) return; ProfileTitle.Text = profile.Name; ProfileIcon.Content = AppIcon(profile, 40); Stage.Children.Clear();
+            double w = Stage.ActualWidth, h = Stage.ActualHeight; if (w < 50 || h < 50) return; // not laid out yet
+            bool side = ViewSide.IsChecked == true; var art = new SvgArt(side ? "mouse-side.svg" : "mouse-top.svg"); const double least = 150, line = 46, row = 32; double lap = side ? 0 : 60; // seen from above the mouse is slimmer at the front, so the labels on the left may reach into its box
+            double k = Math.Max(0.3, side ? Math.Min(w * 0.96 / art.Box.Width, (h - 230) / art.Box.Height) : Math.Min(h * 0.98 / art.Box.Height, (w - 2 * least) / (art.Box.Width - lap))), mw = art.Box.Width * k, mh = art.Box.Height * k, x0 = (w - mw - lap * k) / 2, y0 = (h - mh) / 2 + (side ? 36 : 0);
+            var spot = new Ellipse { Width = Math.Min(w, Math.Max(mw, mh) * 1.5), Height = mh * (side ? 2 : 1.15), Fill = B("Spot"), IsHitTestVisible = false }; Canvas.SetLeft(spot, x0 + (mw - spot.Width) / 2); Canvas.SetTop(spot, y0 + mh / 2 - spot.Height / 2); Stage.Children.Add(spot);
+            Place(art, k, x0, y0); Light(art, control); Stage.Children.Add(art.Canvas);
+            var labels = new Dictionary<string, Button>(); var plain = art.Parts.SelectMany(p => p.Value).ToDictionary(s => s, s => (s.Stroke, s.StrokeThickness));
+            void Glow(string id, bool on) { if (id != control) foreach (var s in art.Parts[id]) { s.Stroke = on ? B("Accent") : plain[s].Stroke; s.StrokeThickness = on ? 1.8 : plain[s].StrokeThickness; } if (labels.TryGetValue(id, out var l) && id != control) l.Background = on ? B("Raised") : Brushes.Transparent; }
+            foreach (var part in art.Parts) foreach (var shape in part.Value) { var id = part.Key; shape.Cursor = Cursors.Hand; shape.ToolTip = Controls.Names[id]; shape.MouseEnter += (s, e) => Glow(id, true); shape.MouseLeave += (s, e) => Glow(id, false); shape.MouseLeftButtonUp += (s, e) => PickControl(id); }
+
+            void At(FrameworkElement e, double x, double y) { Canvas.SetLeft(e, x); Canvas.SetTop(e, y); Stage.Children.Add(e); }
+            Button One(string id, UIElement content, double width, double height)
             {
-                var id = part.Key; if (id == control) shape.Fill = B("Accent"); shape.Cursor = Cursors.Hand; shape.ToolTip = Controls.Names[id];
-                shape.MouseEnter += (s, e) => shape.Opacity = 0.8; shape.MouseLeave += (s, e) => shape.Opacity = 1; shape.MouseLeftButtonUp += (s, e) => PickControl(id);
+                Layer.TryGetValue(id, out var b); bool sel = id == control; var l = new Button { Width = width, Height = height, Padding = new Thickness(8, 0, 8, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = sel ? B("AccentSoft") : Brushes.Transparent, Content = content, ToolTip = Controls.Names[id] + ": " + Describe(b) };
+                Named(l, Controls.Names[id] + ": " + Describe(b)); l.Click += (s, e) => PickControl(id); l.MouseEnter += (s, e) => Glow(id, true); l.MouseLeave += (s, e) => Glow(id, false); labels[id] = l; return l;
             }
-            foreach (var card in cards.OrderBy(c => c.Key == control))
+            TextBlock Does(string id, double size) { Layer.TryGetValue(id, out var b); bool set = b != null && b.Kind != Kind.Default; return OneLine(T(Describe(b), size, set ? "Text" : "Muted", set)); }
+            foreach (var c in Callouts.Where(c => c.side == side))
             {
-                var id = card.Key; var at = card.Value; var raw = art.Pins[id]; var pin = new Point(raw.X * k + ox, raw.Y * k + oy);
-                Layer.TryGetValue(id, out var b); bool set = b != null && b.Kind != Kind.Default, sel = id == control;
-                Point from, bend; if (side) { bool above = at.Y < pin.Y; from = new Point(at.X + CardW / 2, above ? at.Y + CardH : at.Y); bend = new Point(from.X, from.Y + (above ? 16 : -16)); } else { bool left = at.X < pin.X; from = new Point(left ? at.X + CardW : at.X, at.Y + CardH / 2); bend = new Point(from.X + (left ? 16 : -16), from.Y); }
-                foreach (var (color, width) in new[] { ("Bg", 4.0), (sel ? "Accent" : "Muted", sel ? 2.0 : 1.2) }) // a dark edge keeps the line readable on the drawing
-                    Stage.Children.Add(new Polyline { Stroke = B(color), StrokeThickness = width, StrokeLineJoin = PenLineJoin.Round, Points = { from, bend, pin }, IsHitTestVisible = false });
-                var dot = new Ellipse { Width = 11, Height = 11, Fill = B(sel ? "Text" : set ? "Accent" : "Muted"), Stroke = B("Bg"), StrokeThickness = 2, IsHitTestVisible = false }; Canvas.SetLeft(dot, pin.X - 5.5); Canvas.SetTop(dot, pin.Y - 5.5); Stage.Children.Add(dot);
-                var what = T(Describe(b), 14, set ? "Text" : "Muted", set); what.TextWrapping = TextWrapping.NoWrap; what.TextTrimming = TextTrimming.CharacterEllipsis;
-                var label = new Button { Width = CardW, Height = CardH, Padding = new Thickness(13, 0, 10, 0), HorizontalContentAlignment = HorizontalAlignment.Left, Background = B(sel ? "Hover" : "Panel"), BorderBrush = B(sel ? "Accent" : "Line"), BorderThickness = new Thickness(1), Content = new StackPanel { Width = CardW - 26, Children = { T(Controls.Names[id], 12, "Muted"), what } }, ToolTip = Describe(b) };
-                System.Windows.Automation.AutomationProperties.SetName(label, Controls.Names[id] + ": " + Describe(b)); label.Click += (s, e) => PickControl(id);
-                Canvas.SetLeft(label, at.X); Canvas.SetTop(label, at.Y); Stage.Children.Add(label);
+                bool one = c.ids.Length == 1, sel = c.ids.Contains(control); var raw = art.Pins[c.pin]; var pin = new Point((raw.X - art.Box.X) * k + x0, (raw.Y - art.Box.Y) * k + y0);
+                double col = Math.Min(230, Math.Max(least, x0 + lap * k - 8)), width = side ? 190 : col, rows = one ? 0 : c.ids.Length * row; Point end;
+                var head = T(c.title, 12, "Muted"); var does = one ? Does(c.ids[0], 14.5) : null; if (one && c.place == "flagleft") head.TextAlignment = does.TextAlignment = TextAlignment.Right;
+                double x, top; // of the label block
+                switch (c.place)
+                {
+                    case "left": x = 0; top = pin.Y - (one ? line + 4 : 24); end = new Point(0, pin.Y); break;
+                    case "right": x = w - width; top = pin.Y - (one ? line + 4 : 24); end = new Point(w, pin.Y); break;
+                    case "flagleft": x = pin.X - width - 6; top = y0 - 34; end = new Point(pin.X, top + 2); break;
+                    case "flagright": x = pin.X + 6; top = y0 - 34; end = new Point(pin.X, top + 2); break;
+                    case "above": x = pin.X + 6; top = y0 - 48 - rows - 24; end = new Point(pin.X, top + 4); break;
+                    default: x = pin.X + 6; top = y0 + mh + 12; end = new Point(pin.X, top + line - 2); break;
+                }
+                Stage.Children.Add(new Line { X1 = end.X, Y1 = end.Y, X2 = pin.X, Y2 = pin.Y, Stroke = B(sel ? "Accent" : "Muted"), StrokeThickness = sel ? 1.5 : 1, Opacity = sel ? 1 : 0.55, IsHitTestVisible = false });
+                double r = sel ? 9 : 7; At(new Ellipse { Width = r, Height = r, Fill = B(sel ? "Accent" : "Text"), Stroke = B("Bg"), StrokeThickness = 1.5, IsHitTestVisible = false }, pin.X - r / 2, pin.Y - r / 2);
+                if (one) { At(One(c.ids[0], new StackPanel { Children = { head, does } }, width, line), x, top); continue; }
+                head.Margin = new Thickness(8, 0, 0, 0); At(head, x, top); double y = top + (side ? 22 : 30);
+                foreach (var id in c.ids) { var g = Glyph(Direction[id], 12); g.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(g, Dock.Left); var t = Does(id, 13.5); t.VerticalAlignment = VerticalAlignment.Center; At(One(id, new DockPanel { Children = { g, t } }, width, row - 2), x, y); y += row; }
             }
         }
 
         // ---------- editor ----------
         static readonly (string name, string value)[] MouseActions = { ("Left click", "1"), ("Right click", "2"), ("Middle click", "3"), ("Back", "4"), ("Forward", "5"), ("Double click", "double"), ("Scroll up", "wheelup"), ("Scroll down", "wheeldown"), ("Scroll left", "wheelleft"), ("Scroll right", "wheelright") };
-        static readonly (string name, Kind value)[] Kinds = { ("Standard", Kind.Default), ("Keyboard shortcut", Kind.Keys), ("Macro", Kind.Macro), ("Mouse action", Kind.Mouse), ("Type text", Kind.Text), ("Open app, file or link", Kind.Launch), ("Switch profile", Kind.Profile), ("Hold for shift layer", Kind.Shift), ("Hold for precision aim", Kind.Precision), ("Do nothing", Kind.Disabled) };
+        static readonly (string name, string icon, Kind value)[] Kinds = { ("Standard", "\uE962", Kind.Default), ("Shortcut", "\uE765", Kind.Keys), ("Macro", "\uE945", Kind.Macro), ("Mouse action", "\uE7C9", Kind.Mouse), ("Type text", "\uE8D2", Kind.Text), ("Open app or link", "\uE8A7", Kind.Launch), ("Switch profile", "\uE8AB", Kind.Profile), ("Shift layer", "\uE81E", Kind.Shift), ("Precision aim", "\uE81D", Kind.Precision), ("Do nothing", "\uE711", Kind.Disabled) };
+        void Head(string icon, string title, string sub)
+        {
+            var box = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(12), Background = B("Raised"), Margin = new Thickness(0, 0, 14, 0), Child = Glyph(icon, 19, "Text") };
+            Editor.Children.Add(new DockPanel { Margin = new Thickness(0, 0, 0, 4), Children = { box, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { T(title, 19, "Text", true), OneLine(T(sub, 12, "Muted", false, 1)) } } } });
+        }
 
         void FillEditor()
         {
@@ -176,19 +243,34 @@ namespace Mouse9
             var layer = Layer; layer.TryGetValue(control, out var b); b ??= new Binding(); var c = control; void Add(UIElement e) => Editor.Children.Add(e);
             void Set() { if (b.Kind == Kind.Default) layer.Remove(c); else layer[c] = b; Commit(); }
             void SetAndRefresh() { Set(); FillEditor(); }
-            Add(T(Controls.Names[c], 18, "Text", true)); Add(T(LayerShift.IsChecked == true ? "While the shift button is held" : "In " + profile.Name, 12, "Muted", false, 2));
-            Add(Label("What it does")); Add(Pick(Kinds, b.Kind, k => { b = new Binding { Kind = k }; if (k == Kind.Mouse) b.Value = "1"; if (k == Kind.Precision) b.Value = "3"; if (k == Kind.Profile) b.Value = "next"; SetAndRefresh(); }));
+            Head(Kinds.First(k => k.value == b.Kind).icon, Controls.Names[c], LayerShift.IsChecked == true ? profile.Name + ", while the shift button is held" : profile.Name);
+            var tiles = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(-3, 0, -3, 0) }; Add(Label("Action")); Add(tiles);
+            foreach (var (name, icon, k) in Kinds)
+            {
+                var g = Glyph(icon, 15); g.Margin = new Thickness(0, 0, 10, 0); g.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(RadioButton), 1) });
+                var tile = new RadioButton { Style = (Style)FindResource("Tile"), GroupName = "kind", Margin = new Thickness(3), IsChecked = k == b.Kind, Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { g, new TextBlock { Text = name } } } }; Named(tile, name);
+                tile.Checked += (s, e) => { bool keys = tile.IsKeyboardFocused; StopRecording(); b = new Binding { Kind = k }; if (k == Kind.Mouse) b.Value = "1"; if (k == Kind.Precision) b.Value = "3"; if (k == Kind.Profile) b.Value = "next"; SetAndRefresh(); if (keys) Editor.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().First().Children.OfType<RadioButton>().First(x => x.IsChecked == true).Focus(); };
+                tiles.Children.Add(tile);
+            }
             switch (b.Kind)
             {
                 case Kind.Keys:
-                    Add(Label("Shortcut")); var show = T(b.Keys.Count == 0 ? "Not set" : KeyNames.Chord(b.Keys), 17, b.Keys.Count == 0 ? "Muted" : "Text", true); Add(new Border { Background = B("Panel"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 12, 14, 12), Child = show });
-                    Button rec = null; rec = Btn(b.Keys.Count == 0 ? "Press a shortcut" : "Change shortcut", () =>
+                    var well = new Border { Background = B("Bg"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), MinHeight = 92, Padding = new Thickness(14), Margin = new Thickness(0, 22, 0, 0) };
+                    void Show(IEnumerable<int> keys, string none) { if (keys.Any()) { well.Child = Caps(keys, 16); well.Child.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center); } else { var t = T(none, 14, "Muted"); t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center; well.Child = t; } }
+                    Show(b.Keys, "No shortcut yet"); Add(well);
+                    Button rec = null; rec = Btn(b.Keys.Count == 0 ? "Record shortcut" : "Record a new one", () =>
                     {
                         if (recorder != null) { StopRecording(); FillEditor(); return; }
-                        var keys = new List<int>(); rec.Content = "Cancel"; show.Text = "Press the keys now"; recorder = new KeyRecorder();
-                        recorder.Key += (vk, down) => { if (down) { keys.Add(vk); show.Text = KeyNames.Chord(keys); } else if (keys.Count > 0 && recorder?.HeldCount == 0) Dispatcher.BeginInvoke(new Action(() => { StopRecording(); b.Keys = keys; b.Label = ""; SetAndRefresh(); })); };
-                    }, "Primary"); rec.Margin = new Thickness(0, 10, 0, 0); Add(rec);
-                    Add(Label("Or pick a common one")); Add(Pick(new[] { ("Choose", -1) }.Concat(KeyNames.Presets.Select((p, i) => (p.group + ": " + p.name, i))), -1, i => { if (i < 0) return; var p = KeyNames.Presets[i]; b.Keys = p.keys.ToList(); b.Label = p.name; SetAndRefresh(); }));
+                        var keys = new List<int>(); rec.Content = "Cancel"; rec.Style = (Style)FindResource("Live"); well.BorderBrush = B("Accent"); Show(keys, "Press the keys now"); recorder = new KeyRecorder();
+                        recorder.Key += (vk, down) => { if (down) { keys.Add(vk); Show(keys, ""); } else if (keys.Count > 0 && recorder?.HeldCount == 0) Dispatcher.BeginInvoke(new Action(() => { StopRecording(); b.Keys = keys; b.Label = ""; SetAndRefresh(); })); };
+                    }, b.Keys.Count == 0 ? "Primary" : null); rec.Margin = new Thickness(0, 8, 0, 0); Add(rec);
+                    var common = new ComboBox { Margin = new Thickness(0, 8, 0, 0) }; common.Items.Add(new ComboBoxItem { Content = "Common shortcuts" }); common.SelectedIndex = 0; Named(common, "Common shortcuts");
+                    foreach (var group in KeyNames.Presets.GroupBy(x => x.group))
+                    {
+                        common.Items.Add(new ComboBoxItem { Content = group.Key, IsEnabled = false });
+                        foreach (var x in group) { var keys = T(KeyNames.Chord(x.keys), 12, "Muted"); keys.Margin = new Thickness(24, 0, 0, 0); DockPanel.SetDock(keys, Dock.Right); var i = new ComboBoxItem { HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = x.keys, Content = new DockPanel { Children = { keys, T(x.name) } } }; Named(i, x.name); common.Items.Add(i); }
+                    }
+                    common.SelectionChanged += (s, e) => { if (common.SelectedItem is ComboBoxItem i && i.Tag is int[] keys) { b.Keys = keys.ToList(); b.Label = System.Windows.Automation.AutomationProperties.GetName(i); SetAndRefresh(); } }; Add(common);
                     Add(T("The keys stay down for as long as you hold the button.", 12, "Muted", false, 14)); break;
                 case Kind.Mouse: Add(Label("Action")); Add(Pick(MouseActions, b.Value, v => { b.Value = v; b.Label = ""; Set(); })); break;
                 case Kind.Macro:
@@ -207,7 +289,6 @@ namespace Mouse9
             if (b.Kind != Kind.Default)
             {
                 Add(Label("Name shown on the mouse (optional)")); Add(Box(b.Label, v => { b.Label = v.Trim(); Set(); }));
-                Add(Pad(Btn("Reset to standard", () => { b = new Binding(); SetAndRefresh(); }, "Quiet")));
             }
             if (c == "Left" && b.Kind != Kind.Default && !Engine.HasLeftClick(profile)) Add(T("Not active yet: first give another button the “Left click” mouse action, so you can always click.", 13, "Accent", false, 14));
         }
@@ -222,26 +303,26 @@ namespace Mouse9
         void FillProfileEditor()
         {
             var p = profile; void Add(UIElement e) => Editor.Children.Add(e);
-            Add(T("Profile settings", 18, "Text", true)); Add(T("Pick a button on the mouse to change what it does.", 12, "Muted", false, 2));
+            Head("\uE713", "Profile settings", p.Name);
             Add(Label("Name")); Add(Box(p.Name, v => { p.Name = v.Trim() == "" ? "Profile" : v.Trim(); Commit(); FillProfiles(); }));
             if (p.Id == Cfg.DefaultProfile) Add(T("This is your default profile. It is used whenever the active app has no profile of its own.", 13, "Muted", false, 14));
             else
             {
                 Add(Label("Switch to this profile for"));
-                foreach (var a in p.Apps.ToList()) { var x = Btn("Remove", () => { p.Apps.Remove(a); Commit(); FillProfiles(); FillEditor(); }, "Quiet"); DockPanel.SetDock(x, Dock.Right); var n = T(a); n.VerticalAlignment = VerticalAlignment.Center; Add(new DockPanel { Children = { x, n } }); }
+                foreach (var a in p.Apps.ToList()) { var x = IconBtn("\uE711", "Remove " + a, () => { p.Apps.Remove(a); Commit(); FillProfiles(); FillEditor(); }); DockPanel.SetDock(x, Dock.Right); var n = T(a); n.VerticalAlignment = VerticalAlignment.Center; Add(new DockPanel { Children = { x, n } }); }
                 void AddApp(string exe) { if (p.Apps.Contains(exe, StringComparer.OrdinalIgnoreCase)) return; var other = Cfg.ForApp(exe); if (other != null) { other.Apps.RemoveAll(a => string.Equals(a, exe, StringComparison.OrdinalIgnoreCase)); Say($"{exe} moved here from {other.Name}."); } p.Apps.Add(exe); if (p.Name == "New profile") p.Name = Path.GetFileNameWithoutExtension(exe); Commit(); FillProfiles(); FillEditor(); }
                 var open = OpenApps(); Add(Pick(new[] { ("Add an open app", "") }.Concat(open), "", v => { if (v != "") AddApp(v); }));
                 Add(Pad(Btn("Browse for an app", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Apps|*.exe" }; if (d.ShowDialog(this) == true) AddApp(Path.GetFileName(d.FileName)); })));
             }
             Add(Label("Pointer speed (applies to every mouse)")); Add(Speed(p.PointerSpeed, 0, v => v == 0 ? "Windows setting" : v + " of 20", v => { p.PointerSpeed = v; Commit(); }));
             Add(Label("Manage"));
-            Add(Row(Btn("Duplicate", () => { var n = Store.Copy(p); n.Id = Guid.NewGuid().ToString("N"); n.Name += " copy"; n.Apps.Clear(); Cfg.Profiles.Add(n); profile = n; Commit(); FillProfiles(); FillEditor(); }), Btn("Delete", () =>
+            Add(Row(Btn("Duplicate", () => { var n = Store.Copy(p); n.Id = Guid.NewGuid().ToString("N"); n.Name += " copy"; n.Apps.Clear(); Cfg.Profiles.Add(n); profile = n; Commit(); FillProfiles(); FillEditor(); }), Btn("Delete", async () =>
             {
                 if (Cfg.Profiles.Count == 1) { Say("This is your only profile, so it can't be deleted."); return; }
-                if (MessageBox.Show(this, $"Delete the profile “{p.Name}”?", "Mouse9", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                if (!await Ask($"Delete “{p.Name}”?", "Its button assignments are removed. Macros are kept.", "Delete", danger: true)) return;
                 Cfg.Profiles.Remove(p); if (Cfg.DefaultProfile == p.Id) Cfg.DefaultProfile = Cfg.Profiles[0].Id; profile = Cfg.Default; Commit(); FillProfiles(); FillEditor();
             })));
-            if (p.Id != Cfg.DefaultProfile) Add(Pad(Btn("Make this the default", () => { Cfg.DefaultProfile = p.Id; Commit(); FillProfiles(); FillEditor(); })));
+            Add(T("Pick a part of the mouse to change what it does.", 12, "Muted", false, 22)); if (p.Id != Cfg.DefaultProfile) Editor.Children.Insert(Editor.Children.Count - 1, Pad(Btn("Make this the default", () => { Cfg.DefaultProfile = p.Id; Commit(); FillProfiles(); FillEditor(); })));
         }
         static List<(string, string)> OpenApps()
         {
@@ -252,11 +333,11 @@ namespace Mouse9
         }
 
         // ---------- macros ----------
-        void OpenMacro(Macro m) { macro = m; ((RadioButton)((DockPanel)NavProfiles.Parent).Children[2]).IsChecked = true; }
+        void OpenMacro(Macro m) { macro = m; NavMacros.IsChecked = true; }
         void FillMacros()
         {
             filling = true; MacroList.Items.Clear(); if (macro == null || !Cfg.Macros.Contains(macro)) macro = Cfg.Macros.FirstOrDefault(m => m.Id == macro?.Id) ?? Cfg.Macros.OrderBy(m => m.Name).FirstOrDefault();
-            foreach (var m in Cfg.Macros.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)) { var t = T(m.Name, 13.5); t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; var i = new ListBoxItem { Content = t, Tag = m, ToolTip = m.Name }; MacroList.Items.Add(i); if (m == macro) MacroList.SelectedItem = i; }
+            foreach (var m in Cfg.Macros.OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)) { int n = m.Press.Count + (m.Mode == MacroMode.Sequence ? m.Hold.Count + m.Release.Count : 0); var i = new ListBoxItem { Content = new StackPanel { Children = { OneLine(T(m.Name, 13.5)), T(n == 1 ? "1 step" : n + " steps", 11.5, "Muted", false, 1) } }, Tag = m, ToolTip = m.Name }; Named(i, m.Name); MacroList.Items.Add(i); if (m == macro) MacroList.SelectedItem = i; }
             filling = false; FillMacroEditor();
         }
         void MacroPicked(object s, SelectionChangedEventArgs e) { if (filling || !(MacroList.SelectedItem is ListBoxItem i)) return; StopRecording(); macro = (Macro)i.Tag; FillMacroEditor(); }
@@ -266,16 +347,16 @@ namespace Mouse9
         void FillMacroEditor()
         {
             MacroEditor.Children.Clear(); var m = macro; void Add(UIElement e) => MacroEditor.Children.Add(e);
-            if (m == null) { Add(T("No macros yet", 20, "Text", true)); Add(T("A macro plays a series of keys, clicks, text and pauses from one button.", 13, "Muted", false, 6, 16)); Add(Pad(Btn("New macro", () => NewMacro(null, null), "Primary"))); return; }
-            Add(Label("Name")); Add(Box(m.Name, v => { m.Name = v.Trim() == "" ? "Macro" : v.Trim(); Commit(); FillMacros(); }));
+            if (m == null) { Add(Glyph("\uE945", 34)); ((TextBlock)MacroEditor.Children[0]).HorizontalAlignment = HorizontalAlignment.Left; Add(T("No macros yet", 24, "Text", true, 16)); Add(T("A macro plays a series of keys, clicks, text and pauses from one button.", 13, "Muted", false, 6, 16)); Add(Pad(Btn("New macro", () => NewMacro(null, null), "Primary"))); return; }
+            var title = Box(m.Name, v => { m.Name = v.Trim() == "" ? "Macro" : v.Trim(); Commit(); FillMacros(); }); title.FontSize = 22; title.FontWeight = FontWeights.SemiBold; title.FontFamily = (FontFamily)FindResource("Display"); title.Background = Brushes.Transparent; title.Margin = new Thickness(-11, 0, 0, 0); title.ToolTip = "Rename"; Named(title, "Macro name"); Add(title);
             Add(Label("When the button is used")); Add(Pick(new[] { ("Play once per press", MacroMode.Once), ("Repeat while held", MacroMode.WhileHeld), ("Press to start repeating, press again to stop", MacroMode.Toggle), ("Sequence: separate steps for press, hold and release", MacroMode.Sequence) }, m.Mode, v => { m.Mode = v; Commit(); FillMacroEditor(); }));
             if (m.Mode != MacroMode.Once) { Add(Label("Pause between repeats (ms)")); var d = Box(m.RepeatDelay.ToString(), v => { m.RepeatDelay = int.TryParse(v, out int n) ? Math.Max(1, Math.Min(600000, n)) : 50; Commit(); }); d.Width = 100; d.HorizontalAlignment = HorizontalAlignment.Left; Add(d); }
             if (m.Mode == MacroMode.Sequence) { Steps("When pressed", m.Press); Steps("While held (repeats)", m.Hold); Steps("When released", m.Release); } else Steps("Steps", m.Press);
             int used = Cfg.Profiles.Sum(p => p.Buttons.Values.Concat(p.Shift.Values).Count(b => b.Kind == Kind.Macro && b.Value == m.Id));
             Add(T(used == 0 ? "Not assigned to a button yet." : $"Used by {used} button{(used == 1 ? "" : "s")}.", 12, "Muted", false, 26, 4));
-            Add(Row(Btn("Duplicate", () => { var n = Store.Copy(m); n.Id = Guid.NewGuid().ToString("N"); n.Name += " copy"; Cfg.Macros.Add(n); macro = n; Commit(); FillMacros(); }), Btn("Delete macro", () =>
+            Add(Row(Btn("Duplicate", () => { var n = Store.Copy(m); n.Id = Guid.NewGuid().ToString("N"); n.Name += " copy"; Cfg.Macros.Add(n); macro = n; Commit(); FillMacros(); }), Btn("Delete macro", async () =>
             {
-                if (MessageBox.Show(this, used == 0 ? $"Delete “{m.Name}”?" : $"“{m.Name}” is used by {used} button(s), which will go back to standard. Delete it?", "Mouse9", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                if (!await Ask($"Delete “{m.Name}”?", used == 0 ? "It isn't assigned to a button." : $"It is used by {used} button{(used == 1 ? "" : "s")}, which will go back to standard.", "Delete", danger: true)) return;
                 Cfg.Macros.Remove(m); foreach (var d in Cfg.Profiles.SelectMany(p => new[] { p.Buttons, p.Shift })) foreach (var k in d.Where(x => x.Value.Kind == Kind.Macro && x.Value.Value == m.Id).Select(x => x.Key).ToList()) d.Remove(k); macro = null; Commit(); FillMacros();
             })));
         }
@@ -283,31 +364,30 @@ namespace Mouse9
         void Steps(string title, List<Step> steps)
         {
             void Add(UIElement e) => MacroEditor.Children.Add(e); void Redo() { Commit(); FillMacroEditor(); }
-            Add(T(title, 15, "Text", true, 24, 8));
+            Add(T(title, 15, "Text", true, 30, 10));
             for (int n = 0; n < steps.Count; n++)
             {
-                int i = n; var s = steps[i]; FrameworkElement body; TextBlock Cap(string x) { var t = T(x); t.VerticalAlignment = VerticalAlignment.Center; t.Width = 110; t.Foreground = B("Muted"); return t; }
+                int i = n; var s = steps[i]; FrameworkElement body; FrameworkElement Lead(string icon, string x) { var g = Glyph(icon, 13); g.Width = 20; var t = T(x, 13, "Muted"); t.Width = 74; return Row(g, t); }
                 TextBox Num(Action<int> set, int max) { var b = Box(Math.Abs(s.Code).ToString(), v => { if (int.TryParse(v, out int x)) set(Math.Max(0, Math.Min(max, x))); Commit(); }); b.Width = 90; return b; }
                 switch (s.Type)
                 {
-                    case StepType.Delay: var ms = T("ms", 13, "Muted"); ms.VerticalAlignment = VerticalAlignment.Center; body = Row(Cap("Wait"), Num(x => s.Code = x, 600000), ms); break;
-                    case StepType.Text: var tx = Box(s.Text, v => { s.Text = v; Commit(); }); tx.Width = 330; body = Row(Cap("Type"), tx); break;
-                    case StepType.Launch: var op = Box(s.Text, v => { s.Text = v; Commit(); }); op.Width = 330; body = Row(Cap("Open"), op); break;
-                    case StepType.Wheel: case StepType.HWheel: body = Row(Cap("Scroll"), T(s.Type == StepType.Wheel ? (s.Code > 0 ? "Up" : "Down") : s.Code > 0 ? "Right" : "Left")); break;
+                    case StepType.Delay: var ms = T("ms", 13, "Muted"); ms.VerticalAlignment = VerticalAlignment.Center; body = Row(Lead("\uE916", "Wait"), Num(x => s.Code = x, 600000), ms); break;
+                    case StepType.Text: var tx = Box(s.Text, v => { s.Text = v; Commit(); }); tx.Width = 330; body = Row(Lead("\uE8D2", "Type"), tx); break;
+                    case StepType.Launch: var op = Box(s.Text, v => { s.Text = v; Commit(); }); op.Width = 330; body = Row(Lead("\uE8A7", "Open"), op); break;
+                    case StepType.Wheel: case StepType.HWheel: body = Row(Lead("\uE74A", "Scroll"), Cap(s.Type == StepType.Wheel ? (s.Code > 0 ? "Up" : "Down") : s.Code > 0 ? "Right" : "Left")); break;
                     default:
                         bool press = s.Type == StepType.KeyDown || s.Type == StepType.MouseDown, key = s.Type == StepType.KeyDown || s.Type == StepType.KeyUp;
-                        body = Row(Cap(press ? "Press" : "Release"), T(key ? KeyNames.Of(s.Code) : (MouseActions.FirstOrDefault(a => a.value == s.Code.ToString()).name ?? "Click") + " button", 13, "Text", true)); break;
+                        body = Row(Lead(press ? "\uE74B" : "\uE74A", press ? "Press" : "Release"), Cap(key ? KeyNames.Of(s.Code) : (MouseActions.FirstOrDefault(a => a.value == s.Code.ToString()).name ?? "Click"), 13)); break;
                 }
-                foreach (FrameworkElement f in ((StackPanel)body).Children) f.VerticalAlignment = VerticalAlignment.Center;
+                foreach (FrameworkElement f in ((StackPanel)body).Children) { f.VerticalAlignment = VerticalAlignment.Center; if (f is StackPanel lead) foreach (FrameworkElement g in lead.Children) g.VerticalAlignment = VerticalAlignment.Center; }
                 void Move(int by) { steps.RemoveAt(i); steps.Insert(i + by, s); Redo(); }
-                Button Icon(string path, string tip, Action go, bool on = true) { var b = Btn("", go, "Quiet"); b.Content = new System.Windows.Shapes.Path { Data = Geometry.Parse(path), Stroke = B("Muted"), StrokeThickness = 1.6, Width = 12, Height = 12 }; b.ToolTip = tip; b.IsEnabled = on; System.Windows.Automation.AutomationProperties.SetName(b, tip); return b; }
-                var tools = Row(Icon("M1,8 L6,3 L11,8", "Move up", () => Move(-1), i > 0), Icon("M1,4 L6,9 L11,4", "Move down", () => Move(1), i < steps.Count - 1), Icon("M2,2 L10,10 M10,2 L2,10", "Remove step", () => { steps.RemoveAt(i); Redo(); })); DockPanel.SetDock(tools, Dock.Right);
-                Add(new Border { Background = B("Panel"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 5, 6, 5), MinHeight = 40, Margin = new Thickness(0, 0, 0, 4), Child = new DockPanel { Children = { tools, body } } });
+                var tools = Row(IconBtn("\uE70E", "Move up", () => Move(-1), i > 0), IconBtn("\uE70D", "Move down", () => Move(1), i < steps.Count - 1), IconBtn("\uE711", "Remove step", () => { steps.RemoveAt(i); Redo(); })); foreach (FrameworkElement f in tools.Children) f.Margin = new Thickness(0); tools.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(tools, Dock.Right);
+                bool wait = s.Type == StepType.Delay; Add(new Border { Background = wait ? Brushes.Transparent : B("Raised"), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, wait ? 3 : 8, 8, wait ? 3 : 8), MinHeight = wait ? 40 : 50, Margin = new Thickness(0, 0, 0, 4), Child = new DockPanel { Children = { tools, body } } });
             }
             Button rec = null; rec = Btn("Record keys", () =>
             {
                 if (recorder != null) { StopRecording(); Redo(); return; }
-                rec.Content = "Stop recording"; var clock = Stopwatch.StartNew(); bool first = true; var down = new List<int>(); recorder = new KeyRecorder();
+                rec.Content = "Stop recording"; rec.Style = (Style)FindResource("Live"); var clock = Stopwatch.StartNew(); bool first = true; var down = new List<int>(); recorder = new KeyRecorder();
                 recorder.Key += (vk, d) => { if (recordDelays && !first) steps.Add(new Step { Type = StepType.Delay, Code = (int)clock.ElapsedMilliseconds }); first = false; clock.Restart(); steps.Add(new Step { Type = d ? StepType.KeyDown : StepType.KeyUp, Code = vk }); if (d) down.Add(vk); else down.Remove(vk); rec.Content = $"Stop recording ({steps.Count} steps)"; };
                 onRecordEnd = () => { foreach (var k in Enumerable.Reverse(down)) steps.Add(new Step { Type = StepType.KeyUp, Code = k }); app.Changed(); };
             }, "Primary");
@@ -328,32 +408,37 @@ namespace Mouse9
         const string RunKey = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run";
         void FillSettings()
         {
-            SettingsPanel.Children.Clear(); void Add(UIElement e) => SettingsPanel.Children.Add(e);
-            Add(T("Cloud backup", 20, "Text", true));
-            Add(T(Cfg.BackupFolder == "" ? "Choose a folder inside OneDrive, Google Drive or Dropbox. Every change is then backed up there automatically." : $"Every change is saved to this folder about 20 seconds later, and your cloud app uploads it. The last {Store.KeepBackups} versions are kept.", 13, "Muted", false, 6, 14));
-            if (Cfg.BackupFolder != "") Add(new Border { Background = B("Panel"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 10), Child = T(Cfg.BackupFolder) });
-            if (app.LastBackupProblem != null) Add(T("The last backup failed: " + app.LastBackupProblem, 13, "Accent", false, 0, 10));
+            SettingsPanel.Children.Clear(); StackPanel body = null; void Add(UIElement e) => body.Children.Add(e);
+            void Section(string title, string text)
+            {
+                body = new StackPanel(); var card = Card(body, 22); Grid.SetColumn(card, 1); var left = new StackPanel { Margin = new Thickness(0, 6, 36, 0), Children = { T(title, 18, "Text", true, 0, 6), T(text, 13, "Muted") } };
+                SettingsPanel.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 20), ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(320) }, new ColumnDefinition() }, Children = { left, card } });
+            }
+            Section("Cloud backup", Cfg.BackupFolder == "" ? "Choose a folder inside OneDrive, Google Drive or Dropbox. Every change is then backed up there automatically." : $"Every change is saved about 20 seconds later, and your cloud app uploads it. The last {Store.KeepBackups} versions are kept.");
+            if (Cfg.BackupFolder != "") { var g = Glyph("\uE753", 20, "Text"); g.Margin = new Thickness(0, 0, 14, 0); Add(new DockPanel { Margin = new Thickness(0, 0, 0, 16), Children = { g, T(Cfg.BackupFolder, 13.5) } }); }
+            if (app.LastBackupProblem != null) Add(T("The last backup failed: " + app.LastBackupProblem, 13, "Accent", false, 0, 12));
             var choose = Btn(Cfg.BackupFolder == "" ? "Choose folder" : "Change folder", () => { using var d = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = Cfg.BackupFolder != "" ? Cfg.BackupFolder : Environment.GetEnvironmentVariable("OneDrive") ?? "" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) { Cfg.BackupFolder = d.SelectedPath; app.Changed(); app.BackupNow(); FillSettings(); } }, Cfg.BackupFolder == "" ? "Primary" : null);
             if (Cfg.BackupFolder == "") Add(Row(choose)); else Add(Row(Btn("Back up now", () => { var f = app.BackupNow(); Say(app.LastBackupProblem != null ? "The backup failed: " + app.LastBackupProblem : f == null ? "The latest backup is already up to date." : "Backed up."); FillSettings(); }, "Primary"), choose));
-            List<FileInfo> list; try { list = Store.Backups(Cfg.BackupFolder); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { list = new List<FileInfo>(); Add(T("The backup folder can't be read: " + x.Message, 13, "Accent", false, 10)); }
+            List<FileInfo> list; try { list = Store.Backups(Cfg.BackupFolder); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { list = new List<FileInfo>(); Add(T("The backup folder can't be read: " + x.Message, 13, "Accent", false, 12)); }
             if (list.Count > 0)
             {
-                Add(Label("Restore an earlier version"));
+                Add(T("Earlier versions", 13, "Text", true, 26, 4));
                 foreach (var f in list.Take(8))
                 {
-                    var r = Btn("Restore", () => Restore(f), "Quiet"); DockPanel.SetDock(r, Dock.Right); var n = f.Name; var t = T($"{f.LastWriteTime:g}   from {n.Substring(7, Math.Max(0, n.Length - 7 - 21))}"); t.VerticalAlignment = VerticalAlignment.Center; Add(new DockPanel { Children = { r, t } });
+                    var r = Btn("Restore", () => Restore(f), "Quiet"); DockPanel.SetDock(r, Dock.Right); var n = f.Name; var t = T($"{f.LastWriteTime:g}"); t.Width = 150; t.VerticalAlignment = VerticalAlignment.Center; var pc = T(n.Substring(7, Math.Max(0, n.Length - 7 - 21)), 13, "Muted"); pc.VerticalAlignment = VerticalAlignment.Center;
+                    Add(new Border { BorderBrush = B("Line"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 5, 0, 5), Child = new DockPanel { Children = { r, t, pc } } });
                 }
             }
-            Add(T("Old Mad Catz profiles", 20, "Text", true, 34)); Add(T("Brings in buttons, shortcuts and macros from the original software. Profiles you already have are left alone.", 13, "Muted", false, 6, 14));
-            Add(Row(Btn("Import .pr0 profiles", ImportOld)));
-            Add(T("Startup", 20, "Text", true, 34, 12)); var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            Section("Old Mad Catz profiles", "Brings in buttons, shortcuts and macros from the original software. Profiles you already have are left alone."); Add(Row(Btn("Import .pr0 profiles", ImportOld)));
+            Section("Startup", "Closing the window keeps Mouse9 running next to the clock."); var exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
             var run = new CheckBox { Content = "Start with Windows", IsChecked = Microsoft.Win32.Registry.GetValue(RunKey, "Mouse9", null) is string cmd && cmd.Contains(exe) };
             OnToggle(run, () => { using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey.Substring(18)); if (run.IsChecked == true) k.SetValue("Mouse9", $"\"{exe}\" --tray"); else k.DeleteValue("Mouse9", false); }); Add(Row(run));
-            Add(T("Closing this window keeps Mouse9 running next to the clock. Apps that run as administrator, such as Task Manager, only get your assignments if Mouse9 does too.", 12, "Muted", false, 12));
+            Add(T("Apps that run as administrator, such as Task Manager, only get your assignments if Mouse9 does too.", 12, "Muted", false, 14));
+            SettingsPanel.Children.Add(T("Mouse9 " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3), 12, "Muted", false, 4));
         }
-        void Restore(FileInfo f)
+        async void Restore(FileInfo f)
         {
-            if (MessageBox.Show(this, $"Replace all current profiles and macros with the version from {f.LastWriteTime:g}? Your current setup is backed up first.", "Mouse9", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (!await Ask("Restore this version?", $"All current profiles and macros are replaced with the version from {f.LastWriteTime:g}. Your current setup is backed up first.", "Restore")) return;
             try
             {
                 var c = Store.FromJson(File.ReadAllText(f.FullName)); app.BackupNow(); if (app.LastBackupProblem != null) { Say("Nothing was changed, because your current setup could not be backed up: " + app.LastBackupProblem); return; }
@@ -368,7 +453,7 @@ namespace Mouse9
             using var dlg = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = start, Description = "Choose the folder that contains your .pr0 files" }; if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
             int added; List<string> notes; try { (added, notes) = OldProfiles.Import(dlg.SelectedPath, Cfg); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { Say("That folder can't be read: " + x.Message); return; }
             if (added > 0) { app.Changed(); RefreshAll(); }
-            MessageBox.Show(this, $"{added} profile{(added == 1 ? "" : "s")} imported." + (notes.Count > 0 ? "\n\nWorth knowing:\n" + string.Join("\n", notes) : ""), "Mouse9");
+            _ = Ask($"{added} profile{(added == 1 ? "" : "s")} imported", notes.Count > 0 ? "Worth knowing:\n\n" + string.Join("\n", notes) : "Pick one on the left to see its buttons.", "OK", null);
         }
 
         // ---------- button check ----------
@@ -376,21 +461,25 @@ namespace Mouse9
         int step = -1; Dictionary<string, List<string>> found; List<object> raw; HashSet<string> noise; DispatcherTimer settle; bool wasPaused; Stopwatch checkClock;
         void FillCheck()
         {
-            CheckPanel.Children.Clear(); void Add(UIElement e) => CheckPanel.Children.Add(e);
-            if (step < 0)
+            CheckPanel.Children.Clear(); CheckPanel.ColumnDefinitions.Clear(); CheckPanel.ColumnDefinitions.Add(new ColumnDefinition()); CheckPanel.ColumnDefinitions.Add(new ColumnDefinition());
+            var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 40, 0) }; CheckPanel.Children.Add(left); void Add(UIElement e) => left.Children.Add(e); var id = step < 0 ? null : CheckOrder[step];
+            var art = new SvgArt(id != null && Callouts.Any(c => c.side && c.ids.Contains(id)) ? "mouse-side.svg" : "mouse-top.svg"); Light(art, id); Place(art, 1, 40, 40); foreach (UIElement e in art.Canvas.Children) e.IsHitTestVisible = false;
+            var view = new Viewbox { Height = 560, Stretch = Stretch.Uniform, Child = new Canvas { Width = art.Box.Width + 80, Height = art.Box.Height + 80, Children = { new Ellipse { Width = art.Box.Width + 80, Height = art.Box.Height + 80, Fill = B("Spot") }, art.Canvas } } }; Grid.SetColumn(view, 1); CheckPanel.Children.Add(view);
+            if (id == null)
             {
-                Add(T("Button check", 20, "Text", true)); Add(T("Press each control once when asked. Mouse9 learns which signal your mouse sends for it. Takes about a minute, and you need to be at this PC: a mouse connected here sends nothing through Remote Desktop.", 13, "Muted", false, 6, 16));
-                if (System.Windows.Forms.SystemInformation.TerminalServerSession) Add(T("You are connected through Remote Desktop right now.", 13, "Accent", false, 0, 14));
-                Add(Pad(Btn("Start", () => { wasPaused = app.Engine.Paused; app.Engine.Paused = true; found = new Dictionary<string, List<string>>(); raw = new List<object>(); noise = new HashSet<string>(); checkClock = Stopwatch.StartNew(); NextCheck(); }, "Primary")));
+                Add(T("Button check", 34, "Text", true)); Add(T("Press each control once when asked. Mouse9 learns which signal your mouse sends for it. Takes about a minute, and you need to be at this PC: a mouse connected here sends nothing through Remote Desktop.", 14, "Muted", false, 12, 22));
+                if (System.Windows.Forms.SystemInformation.TerminalServerSession) Add(T("You are connected through Remote Desktop right now.", 13.5, "Accent", false, 0, 18));
+                var start = Btn(found == null ? "Start" : "Run again", () => { wasPaused = app.Engine.Paused; app.Engine.Paused = true; found = new Dictionary<string, List<string>>(); raw = new List<object>(); noise = new HashSet<string>(); checkClock = Stopwatch.StartNew(); NextCheck(); }, "Primary"); start.Padding = new Thickness(28, 11, 28, 11); start.FontSize = 14; start.HorizontalAlignment = HorizontalAlignment.Left; Add(start);
                 if (found != null)
                 {
-                    Add(T("Last result", 15, "Text", true, 30, 8));
-                    foreach (var c in CheckOrder) { found.TryGetValue(c, out var f); var v = T(f == null || f.Count == 0 ? "No signal" : "Works", 13, f == null || f.Count == 0 ? "Accent" : "Good"); DockPanel.SetDock(v, Dock.Right); Add(new DockPanel { Margin = new Thickness(0, 4, 0, 4), Children = { v, T(Controls.Names[c]) } }); }
+                    Add(T("Last result", 15, "Text", true, 34, 10)); var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 }; Add(grid);
+                    foreach (var c in CheckOrder) { bool ok = found.TryGetValue(c, out var f) && f.Count > 0; var g = Glyph(ok ? "\uE73E" : "\uE711", 13, ok ? "Good" : "Accent"); g.ToolTip = ok ? "Works" : "No signal"; g.Margin = new Thickness(0, 0, 10, 0); Named(g, ok ? "Works" : "No signal"); grid.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 5), Children = { g, T(Controls.Names[c], 13, ok ? "Text" : "Muted") } }); }
                 }
                 return;
             }
-            var id = CheckOrder[step]; Add(T($"{step + 1} of {CheckOrder.Length}", 13, "Muted")); Add(T(id.StartsWith("Wheel") || id.StartsWith("Thumb") || id.StartsWith("Tilt") ? Controls.Names[id] + ": one notch" : id == "Wing" ? "Press any button that was not asked for yet" : "Press " + Controls.Names[id].ToLower(), 30, "Text", true, 8, 10));
-            Add(T(found.TryGetValue(id, out var got) && got.Count > 0 ? "Got it" : "Waiting for a signal", 14, got?.Count > 0 ? "Good" : "Muted", false, 0, 24));
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 26) }; for (int i = 0; i < CheckOrder.Length; i++) bar.Children.Add(new Border { Width = 20, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 5, 0), Background = B(i == step ? "Accent" : i < step ? "Muted" : "Hover") }); Add(bar);
+            Add(T($"{step + 1} of {CheckOrder.Length}", 13, "Muted")); Add(T(id.StartsWith("Wheel") || id.StartsWith("Thumb") || id.StartsWith("Tilt") ? Controls.Names[id] + ": one notch" : id == "Wing" ? "Press any button that was not asked for yet" : "Press " + Controls.Names[id].ToLower(), 34, "Text", true, 6, 10));
+            Add(T(found.TryGetValue(id, out var got) && got.Count > 0 ? "Got it" : "Waiting for a signal", 15, got?.Count > 0 ? "Good" : "Muted", false, 0, 28));
             Add(Row(Btn("No reaction, skip it", NextCheck), Btn("Stop", () => { EndCheck(); FillCheck(); }, "Quiet")));
         }
         void NextCheck()

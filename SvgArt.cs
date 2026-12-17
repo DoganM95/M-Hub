@@ -23,15 +23,16 @@ namespace Mouse9
         public readonly Rect Box;
 
         static double N(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+        static GradientStop Stop(XElement x) { var c = (Color)ColorConverter.ConvertFromString(x.Attribute("stop-color").Value); c.A = (byte)(255 * N(x.Attribute("stop-opacity")?.Value ?? "1")); return new GradientStop(c, N(x.Attribute("offset").Value)); }
 
         public SvgArt(string file)
         {
             XElement root; using (var s = Application.GetResourceStream(new Uri("Assets/" + file, UriKind.Relative)).Stream) root = XElement.Load(s);
             var v = root.Attribute("viewBox").Value.Split(' ').Select(N).ToArray(); Box = new Rect(v[0], v[1], v[2], v[3]);
             var gradients = root.Descendants().Where(e => e.Name.LocalName == "linearGradient").ToDictionary(e => "url(#" + e.Attribute("id").Value + ")", e => (Brush)new LinearGradientBrush(
-                new GradientStopCollection(e.Elements().Select(x => new GradientStop((Color)ColorConverter.ConvertFromString(x.Attribute("stop-color").Value), N(x.Attribute("offset").Value)))),
+                new GradientStopCollection(e.Elements().Select(x => Stop(x))),
                 new Point(N(e.Attribute("x1").Value), N(e.Attribute("y1").Value)), new Point(N(e.Attribute("x2").Value), N(e.Attribute("y2").Value))));
-            Brush Paint(string p) => p == null ? null : gradients.TryGetValue(p, out var g) ? g : (Brush)new BrushConverter().ConvertFromString(p);
+            Brush Paint(string p) => p == null || p == "none" ? null : gradients.TryGetValue(p, out var g) ? g : (Brush)new BrushConverter().ConvertFromString(p);
 
             foreach (var e in root.Elements())
             {

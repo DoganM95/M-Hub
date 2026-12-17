@@ -142,5 +142,27 @@ namespace Mouse9
             }
             finally { SetupDiDestroyDeviceInfoList(set); }
         }
+
+        // ---------- app icons ----------
+        [DllImport("user32", CharSet = CharSet.Unicode)] static extern uint PrivateExtractIcons(string file, int index, int cx, int cy, out IntPtr icon, out uint id, uint count, uint flags);
+        [DllImport("user32")] static extern bool DestroyIcon(IntPtr h);
+        /// <summary>Finds an installed app by its file name and returns its 64 px icon, or null.</summary>
+        public static System.Windows.Media.ImageSource AppIcon(string exe)
+        {
+            var name = System.IO.Path.GetFileName(exe); var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string Reg(Microsoft.Win32.RegistryKey root, string key) { using var k = root.OpenSubKey(key); return k?.GetValue("") as string; }
+            string Running() { foreach (var p in System.Diagnostics.Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(name))) using (p) return p.MainModule.FileName; return null; }
+            string Exe(string command) { if (command == null) return null; command = command.Trim(); return command.StartsWith("\"") ? command.Split('"')[1] : command.Substring(0, command.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) + 4); }
+            const string paths = @"Software\Microsoft\Windows\CurrentVersion\App Paths\";
+            foreach (var place in new Func<string>[] { () => exe, () => Reg(Microsoft.Win32.Registry.CurrentUser, paths + name), () => Reg(Microsoft.Win32.Registry.LocalMachine, paths + name), () => Exe(Reg(Microsoft.Win32.Registry.ClassesRoot, @"Applications\" + name + @"\shell\open\command")), () => System.IO.Path.Combine(windows, name), () => System.IO.Path.Combine(windows, "System32", name), Running })
+                try
+                {
+                    var file = place()?.Trim('"'); if (file == null || !System.IO.Path.IsPathRooted(file) || !System.IO.File.Exists(file)) continue;
+                    if (PrivateExtractIcons(file, 0, 64, 64, out var h, out _, 1, 0) == 0 || h == IntPtr.Zero) continue;
+                    try { var i = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(h, System.Windows.Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions()); i.Freeze(); return i; } finally { DestroyIcon(h); }
+                }
+                catch (Exception) { } // a missing or protected app only costs its icon
+            return null;
+        }
     }
 }
