@@ -16,7 +16,8 @@ To update, replace `Mouse9.exe` with the new one and start it. It closes the old
 
 - **Buttons:** keyboard shortcuts, macros, mouse actions, text, opening apps or links, switching profiles, precision aim, or nothing at all. A second set of assignments is available while a shift button is held.
 - **Macros:** record keys or build them step by step. Play once, repeat while held, switch on and off, or run separate steps for press, hold and release.
-- **Profiles:** each one can be linked to apps and switches on when one of them is in front.
+- **Profiles:** pick an app from the list of installed and open apps, and its profile switches on whenever that app is in front. The taskbar, Start, Alt+Tab and similar parts of Windows do not count as switching apps. Rename in place (F2 or double-click), right-click for more, export and import single profiles.
+- **Undo:** Ctrl+Z, or the Undo button after a delete, takes back the last change.
 - **Backups:** every change is copied to your OneDrive folder, or any folder you choose. The last 30 versions per PC are kept.
 - **Old profiles:** imports `.pr0` files from the original Mad Catz software.
 
@@ -27,7 +28,7 @@ Settings are in `%APPDATA%\Mouse9`. They are plain text, and so are the backups,
 - Not yet tested with button presses from a real M.O.U.S.9. The self-test uses simulated input.
 - Windows normally passes on only the first five mouse buttons. Whether the others arrive without a driver is still open. **Button check** in the app shows it. Run it at the PC itself, because Remote Desktop does not pass the mouse's signals on.
 - The "WingButton" of the old software is taken to be the black button left of the left click. **Button check** confirms it.
-- Apps that run as administrator only get your assignments if Mouse9 does too.
+- Apps that run as administrator only get your assignments if Mouse9 does too. Settings has a button to restart it that way.
 
 ## Build
 

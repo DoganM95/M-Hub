@@ -15,6 +15,7 @@
         <RadioButton x:Name="NavCheck" Style="{StaticResource Tab}" GroupName="nav" Content="Button check" Tag="PageCheck" Checked="Nav"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="PausedButton" Style="{StaticResource Live}" Content="Paused. Resume" Visibility="Collapsed" VerticalAlignment="Center" Padding="14,6" Margin="0,0,18,0" Click="Resume" WindowChrome.IsHitTestVisibleInChrome="True"/>
         <StackPanel x:Name="Status" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
           <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{StaticResource Muted}" VerticalAlignment="Center"/>
           <TextBlock x:Name="StatusText" VerticalAlignment="Center" Margin="9,0,0,0"/>
@@ -35,12 +36,12 @@
           <Border DockPanel.Dock="Bottom" Background="{StaticResource Panel}" CornerRadius="12" Padding="14,12" Margin="0,12,0,0"><DockPanel>
             <CheckBox x:Name="AutoSwitch" DockPanel.Dock="Right" VerticalAlignment="Center" Checked="AutoSwitchChanged" Unchecked="AutoSwitchChanged" Width="38" AutomationProperties.Name="Switch profile with the active app"/>
             <StackPanel><TextBlock Text="Auto switch" FontWeight="SemiBold"/><TextBlock Text="Follows the app in front" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,1,0,0"/></StackPanel></DockPanel></Border>
-          <ListBox x:Name="ProfileList" SelectionChanged="ProfilePicked"/></DockPanel>
+          <ListBox x:Name="ProfileList" SelectionChanged="ProfilePicked" MouseDoubleClick="ProfileDoubleClick"><ListBox.ContextMenu><ContextMenu Opened="FillProfileMenu"/></ListBox.ContextMenu></ListBox></DockPanel>
         <DockPanel Grid.Column="1" Margin="28,10,28,20">
           <DockPanel DockPanel.Dock="Top" LastChildFill="False" Height="44">
-            <ContentControl x:Name="ProfileIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,14,0"/>
-            <StackPanel VerticalAlignment="Center"><TextBlock x:Name="ProfileTitle" FontFamily="{StaticResource Display}" FontSize="24" FontWeight="SemiBold" MaxWidth="300" TextTrimming="CharacterEllipsis"/></StackPanel>
-            <Button x:Name="ProfileSettings" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="8,3,0,0" Padding="8,7" Click="ShowProfileSettings" ToolTip="Profile settings" AutomationProperties.Name="Profile settings"><TextBlock Text="&#xE713;" FontFamily="{StaticResource Icons}" FontSize="15"/></Button>
+            <ContentControl x:Name="ProfileIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ContentControl x:Name="TitleHost" Focusable="False" VerticalAlignment="Center"/>
+            <Button x:Name="ProfileSettings" Style="{StaticResource Quiet}" VerticalAlignment="Center" Margin="4,3,0,0" Padding="8,7" Click="ShowProfileSettings" ToolTip="Profile settings" AutomationProperties.Name="Profile settings"><TextBlock Text="&#xE713;" FontFamily="{StaticResource Icons}" FontSize="15"/></Button>
             <Border DockPanel.Dock="Right" Background="{StaticResource Panel}" CornerRadius="10" Padding="3" VerticalAlignment="Center"><StackPanel Orientation="Horizontal">
               <RadioButton x:Name="LayerNormal" Style="{StaticResource Segment}" GroupName="layer" Content="Normal" IsChecked="True" Checked="LayerPicked"/>
               <RadioButton x:Name="LayerShift" Style="{StaticResource Segment}" GroupName="layer" Content="Shift layer" Checked="LayerPicked"/></StackPanel></Border>
@@ -62,9 +63,9 @@
       </Grid>
       <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SettingsPanel" Margin="40,24,40,48" MaxWidth="920"/></ScrollViewer>
       <ScrollViewer x:Name="PageCheck" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><Grid x:Name="CheckPanel" Margin="40,16,40,40" MaxWidth="1120"/></ScrollViewer>
-      <Border x:Name="Toast" Visibility="Collapsed" Background="#1F1F1F" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="12" Padding="18,12" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,28" MaxWidth="720"><TextBlock x:Name="ToastText" TextWrapping="Wrap"/></Border>
+      <Border x:Name="Toast" Visibility="Collapsed" Background="#1F1F1F" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="12" Padding="18,12" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,104" MaxWidth="720"><StackPanel Orientation="Horizontal"><TextBlock x:Name="ToastText" TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center"/><Button x:Name="ToastUndo" Content="Undo" Margin="18,0,0,0" Padding="14,6" Click="UndoClicked"/></StackPanel></Border>
     </Grid>
   </DockPanel>
-  <Grid x:Name="Shade" Visibility="Collapsed" Background="#B0000000"><Border x:Name="Dialog" Width="440" VerticalAlignment="Center" HorizontalAlignment="Center" Background="#181818" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="16" Padding="26,24" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle"/></Grid>
+  <Grid x:Name="Shade" Visibility="Collapsed" Background="#B0000000" MouseLeftButtonDown="ShadeClicked" WindowChrome.IsHitTestVisibleInChrome="True"><Border x:Name="Dialog" Width="440" VerticalAlignment="Center" HorizontalAlignment="Center" Background="#181818" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="16" Padding="26,24" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle"/></Grid>
   </Grid>
 </Window>

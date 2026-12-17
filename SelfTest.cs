@@ -36,7 +36,7 @@ namespace Mouse9
 
         public static int Run(string report, string old)
         {
-            try { Files(); if (old != null) Old(old); Live(); } catch (Exception e) { Check("no crash", false, e.ToString()); }
+            try { Files(); Profiles(); if (old != null) Old(old); Live(); } catch (Exception e) { Check("no crash", false, e.ToString()); }
             log.Add(failed == 0 ? "ALL PASSED" : failed + " FAILED"); File.WriteAllLines(report, log); return failed;
         }
 
@@ -53,6 +53,15 @@ namespace Mouse9
             for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(c.BackupFolder, $"{mark}20200101-{i:000000}.json"), "x"); c.Profiles[0].Name = "three"; Thread.Sleep(1100); var b2 = Store.Backup(c);
             Check("only the last 30 of this PC are kept", Directory.GetFiles(c.BackupFolder, mark + "*").Length == Store.KeepBackups && File.Exists(b2)); Check("other files and other PCs are never pruned", File.Exists(Path.Combine(c.BackupFolder, "mine.json")) && File.Exists(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json")));
             Check("backup restores", Store.FromJson(File.ReadAllText(b2)).Profiles[0].Name == "three");
+        }
+
+        static void Profiles()
+        {
+            var m = new Macro { Name = "M", Press = TapKey(0x7C) }; var a = new Profile { Name = "A", Apps = { @"C:\one\launcher.exe" }, Buttons = { ["Back"] = new Binding { Kind = Kind.Macro, Value = m.Id } } }; var b = new Profile { Name = "B", Apps = { @"C:\two\launcher.exe", "chrome.exe" } };
+            var c = new Config { Profiles = { new Profile { Name = "Desktop" }, a, b }, Macros = { m, new Macro { Name = "unused" } } }.Normalise(); string For(string x) => c.ForApp(x)?.Name ?? "none";
+            Check("apps with the same file name are told apart", For(@"c:\ONE\Launcher.exe") == "A" && For(@"C:\two\launcher.exe") == "B"); Check("an app that moved is still found", For(@"D:\new\launcher.exe") == "A"); Check("a file name alone is enough", For(@"C:\Program Files\Chrome\CHROME.EXE") == "B"); Check("other apps have no profile", For(@"C:\x\notepad.exe") == "none");
+            var json = Store.ToJson(Store.Pack(a, c)); Check("export holds only the macros it needs", Store.FromJson(json).Macros.Count == 1); var d = new Config().Normalise(); var p1 = Store.Unpack(json, d); var p2 = Store.Unpack(json, d);
+            Check("import brings the macro and the app along", d.FindMacro(p1.Buttons["Back"].Value)?.Name == "M" && p1.Apps.Count == 1); Check("importing twice makes an independent copy", p1.Id != p2.Id && p1.Buttons["Back"].Value != p2.Buttons["Back"].Value && p2.Apps.Count == 0);
         }
 
         static void Old(string folder)
@@ -97,6 +106,7 @@ namespace Mouse9
 
             Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Left"); Check("left click can't be lost", e.Resolve("Left").Kind == Kind.Default); a.Buttons["Wing"] = new Binding { Kind = Kind.Mouse, Value = "1" }; e.Load(c); Check("left click can move to another button", e.Resolve("Left").Kind == Kind.Keys);
             Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Centre"); e.Tap("Centre"); Expect("buttons 6 to 12 work once a signal arrives", "+7C -7C"); e.Paused = true; e.Tap("Centre"); Expect("pausing stops everything", ""); e.Paused = false;
+            var speed = Native.WindowsPointerSpeed; Bind(new Binding { Kind = Kind.Mouse, Value = speed < 20 ? "faster" : "slower" }, "Centre"); e.Tap("Centre"); Thread.Sleep(80); Check("pointer speed can be nudged", e.PointerSpeed == (speed < 20 ? speed + 1 : 19)); c.AutoSwitch = true; e.Load(c); e.AppActivated("game.exe"); e.AppActivated("unknown.exe"); Check("and is back to normal after a profile change", e.PointerSpeed == speed);
             string fg = null; input.AppActivated += x => fg = x; input.CheckForeground(); Thread.Sleep(200); log.Add("      foreground app: " + (fg == null ? "none" : Path.GetFileName(fg)));
             var st = Native.MouseStatus(); log.Add($"      mouse connected={st.connected} battery={st.battery} vendor channel={(Native.VendorChannelPath() != null)}");
             Take(0);

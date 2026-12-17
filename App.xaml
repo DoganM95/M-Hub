@@ -94,6 +94,15 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
 
+    <Style x:Key="TitleBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Setter Property="Background" Value="Transparent"/><Setter Property="FontFamily" Value="{StaticResource Display}"/><Setter Property="FontSize" Value="24"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="8,3"/><Setter Property="ToolTip" Value="Rename"/></Style>
+
+    <Style TargetType="ContextMenu"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu"><Border Background="#1C1C1C" BorderBrush="{StaticResource Edge}" BorderThickness="1" CornerRadius="10" Padding="5" MinWidth="220"><ItemsPresenter/></Border></ControlTemplate></Setter.Value></Setter></Style>
+    <Style TargetType="MenuItem"><Setter Property="Foreground" Value="{StaticResource Text}"/><Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem"><Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="10,8"><DockPanel>
+        <TextBlock Text="{TemplateBinding Icon}" FontFamily="{StaticResource Icons}" FontSize="14" Width="26" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/><TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{StaticResource Muted}" FontSize="12" Margin="24,0,0,0" VerticalAlignment="Center"/><ContentPresenter ContentSource="Header" VerticalAlignment="Center"/></DockPanel></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#303030"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Height="1" Background="#303030" Margin="8,4"/></ControlTemplate></Setter.Value></Setter></Style>
+
     <Style TargetType="ComboBoxItem">
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="10,7"><ContentPresenter/></Border>

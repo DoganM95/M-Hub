@@ -25,7 +25,7 @@ namespace Mouse9
         const int GiveUpMs = 80;
 
         class Event { public string Signal; public bool Down; public int Delta; public long At; public bool Ours; }
-        readonly Engine engine; readonly bool test; Dispatcher disp; HwndSource window; DispatcherTimer timer;
+        readonly Engine engine; readonly bool test; Dispatcher disp; HwndSource window; DispatcherTimer timer, poll; IntPtr front;
         IntPtr hook, fgHook; HookProc hookProc; WinEventProc fgProc; volatile bool closing;
         readonly List<Event> waiting = new List<Event>(), early = new List<Event>();
         readonly Dictionary<string, int> blocked = new Dictionary<string, int>(); readonly HashSet<string> passedOn = new HashSet<string>(); // counted, as two mice can hold the same button
@@ -59,6 +59,7 @@ namespace Mouse9
             if (!RegisterRawInputDevices(new[] { new RID { page = 1, usage = 2, flags = 0x100, hwnd = window.Handle } }, 1, Marshal.SizeOf(typeof(RID)))) throw new Win32Exception();
             hookProc = OnHook; fgProc = OnForeground;
             fgHook = SetWinEventHook(3, 3, IntPtr.Zero, fgProc, 0, 0, 0);
+            poll = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (s, a) => { var h = GetForegroundWindow(); if (h != IntPtr.Zero && h != front) Report(h); }, disp); // Windows does not report every change, and Store apps are not known until they have drawn their window
             timer = new DispatcherTimer(TimeSpan.FromMilliseconds(20), DispatcherPriority.Send, (s, a) => Expire(), disp); timer.Stop();
         }
 
@@ -207,15 +208,15 @@ namespace Mouse9
         void OnForeground(IntPtr h, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time) => Report(hwnd);
         void Report(IntPtr hwnd)
         {
-            GetWindowThreadProcessId(hwnd, out int pid); if (pid == OwnPid || pid == 0) return; // editing a profile must not switch away from it
-            if (ProcessPath(hwnd) is string p) AppActivated?.Invoke(p);
+            GetWindowThreadProcessId(hwnd, out int pid); if (pid == 0) return; if (pid == OwnPid) { front = hwnd; return; } // editing a profile must not switch away from it
+            var p = FrontApp(hwnd, out bool starting); if (starting) return; front = hwnd; if (p != null) AppActivated?.Invoke(p);
         }
         public void CheckForeground() => disp.BeginInvoke(new Action(() => Report(GetForegroundWindow())));
 
         public void Dispose()
         {
             closing = true;
-            disp.Invoke(() => { if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); UnhookWinEvent(fgHook); timer.Stop(); window.Dispose(); });
+            disp.Invoke(() => { if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); UnhookWinEvent(fgHook); timer.Stop(); poll.Stop(); window.Dispose(); });
             disp.InvokeShutdown();
         }
     }

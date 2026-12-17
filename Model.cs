@@ -40,7 +40,7 @@ namespace Mouse9
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "New profile";
-        public List<string> Apps { get; set; } = new List<string>();  // executable file names
+        public List<string> Apps { get; set; } = new List<string>();  // executables, as full paths or just file names
         public int PointerSpeed { get; set; }                         // 1-20, 0 = leave Windows setting alone
         public Dictionary<string, Binding> Buttons { get; set; } = new Dictionary<string, Binding>();
         public Dictionary<string, Binding> Shift { get; set; } = new Dictionary<string, Binding>();
@@ -57,7 +57,11 @@ namespace Mouse9
 
         public Profile Default => Profiles.FirstOrDefault(p => p.Id == DefaultProfile) ?? Profiles[0];
         public Macro FindMacro(string id) => Macros.FirstOrDefault(m => m.Id == id);
-        public Profile ForApp(string exe) => Profiles.FirstOrDefault(p => p.Apps.Any(a => string.Equals(Path.GetFileName(a), exe, StringComparison.OrdinalIgnoreCase)));
+        // The exact file wins; otherwise the file name decides, so a profile survives an update that moves the app to another folder.
+        public Profile ForApp(string exe) => Profiles.FirstOrDefault(p => p.Apps.Any(a => Eq(a, exe))) ?? Profiles.FirstOrDefault(p => p.Apps.Any(a => Eq(Path.GetFileName(a), Path.GetFileName(exe))));
+        public Profile LinkedTo(string exe) => Profiles.FirstOrDefault(p => p.Apps.Any(a => SameApp(a, exe)));
+        public static bool SameApp(string a, string b) => Path.IsPathRooted(a) && Path.IsPathRooted(b) ? Eq(a, b) : Eq(Path.GetFileName(a), Path.GetFileName(b));
+        static bool Eq(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         // Anything can arrive from a hand-edited or restored file, so make it safe to use.
         public Config Normalise()
@@ -67,7 +71,7 @@ namespace Mouse9
             if (Profiles.Count == 0) Profiles.Add(new Profile { Name = "Desktop" });
             foreach (var p in Profiles)
             {
-                p.Id ??= Guid.NewGuid().ToString("N"); p.Name ??= "Profile"; p.Apps ??= new List<string>();
+                p.Id ??= Guid.NewGuid().ToString("N"); p.Name ??= "Profile"; p.Apps = (p.Apps ?? new List<string>()).Where(a => !string.IsNullOrWhiteSpace(a) && a.IndexOfAny(Path.GetInvalidPathChars()) < 0).ToList();
                 p.PointerSpeed = Math.Max(0, Math.Min(20, p.PointerSpeed));
                 p.Buttons = Clean(p.Buttons); p.Shift = Clean(p.Shift);
             }
@@ -120,6 +124,24 @@ namespace Mouse9
         public static Config Clone(Config c) => FromJson(ToJson(c));
         public static T Copy<T>(T o) => Js.Deserialize<T>(Js.Serialize(o));
         public static bool Exists => File.Exists(FilePath);
+
+        /// <summary>One profile with the macros it uses, in the same format as the settings.</summary>
+        public static Config Pack(Profile p, Config from)
+        {
+            var used = p.Buttons.Values.Concat(p.Shift.Values).Where(b => b.Kind == Kind.Macro).Select(b => b.Value).ToList();
+            return new Config { Profiles = { Copy(p) }, Macros = from.Macros.Where(m => used.Contains(m.Id)).ToList(), DefaultProfile = p.Id };
+        }
+        /// <summary>Adds a packed profile under new ids, so importing twice makes two copies. Apps that already have a profile keep it.</summary>
+        public static Profile Unpack(string json, Config to)
+        {
+            var c = FromJson(json); var p = c.Default; p.Id = Guid.NewGuid().ToString("N"); p.Apps.RemoveAll(a => to.LinkedTo(a) != null);
+            foreach (var m in c.Macros)
+            {
+                var old = m.Id; m.Id = Guid.NewGuid().ToString("N"); var users = p.Buttons.Values.Concat(p.Shift.Values).Where(b => b.Kind == Kind.Macro && b.Value == old).ToList(); if (users.Count == 0) continue;
+                foreach (var b in users) b.Value = m.Id; to.Macros.Add(m);
+            }
+            to.Profiles.Add(p); return p;
+        }
 
         public static Config Load(out string problem)
         {

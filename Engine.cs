@@ -15,7 +15,7 @@ namespace Mouse9
         readonly BlockingCollection<Action> work = new BlockingCollection<Action>();
         readonly ConcurrentDictionary<string, Held> held = new ConcurrentDictionary<string, Held>();
         readonly ConcurrentDictionary<string, CancellationTokenSource> running = new ConcurrentDictionary<string, CancellationTokenSource>(); // macro per control
-        volatile Config cfg; volatile Profile current; volatile bool paused; volatile int precision; int shift;
+        volatile Config cfg; volatile Profile current; volatile bool paused; volatile int precision, nudge; int shift; // nudge: steps added by "Pointer faster" and "Pointer slower" until the profile changes
         public event Action<Profile> ProfileChanged;
         public event Action<string> Failed;
         public Profile Current => current;
@@ -39,11 +39,13 @@ namespace Mouse9
         public void Switch(string id)
         {
             var p = cfg.Profiles.FirstOrDefault(x => x.Id == id) ?? cfg.Default; if (p.Id == current.Id) return;
-            current = p; ApplySpeed(); ProfileChanged?.Invoke(p);
+            current = p; nudge = 0; ApplySpeed(); ProfileChanged?.Invoke(p);
         }
         public void AppActivated(string exe) { if (cfg.AutoSwitch) Switch((cfg.ForApp(exe) ?? cfg.Default).Id); }
 
-        void ApplySpeed() => Native.SetPointerSpeed(precision > 0 ? precision : !paused && current.PointerSpeed > 0 ? current.PointerSpeed : Native.WindowsPointerSpeed);
+        int BaseSpeed => !paused && current.PointerSpeed > 0 ? current.PointerSpeed : Native.WindowsPointerSpeed;
+        public int PointerSpeed => precision > 0 ? precision : paused ? BaseSpeed : Math.Max(1, Math.Min(20, BaseSpeed + nudge));
+        void ApplySpeed() => Native.SetPointerSpeed(PointerSpeed);
 
         static readonly Binding Plain = new Binding();
         public Binding Resolve(string control)
@@ -80,6 +82,7 @@ namespace Mouse9
                 case Kind.Keys: foreach (var k in b.Keys) Native.Key(k, true); break;
                 case Kind.Mouse:
                     if (int.TryParse(b.Value, out int n)) Native.Button(n, true);
+                    else if (b.Value == "faster" || b.Value == "slower") { nudge = Math.Max(1, Math.Min(20, BaseSpeed + nudge + (b.Value == "faster" ? 1 : -1))) - BaseSpeed; ApplySpeed(); }
                     else if (b.Value == "double") for (int i = 0; i < 2; i++) { Native.Button(1, true); Native.Button(1, false); }
                     else if (b.Value == "wheelup" || b.Value == "wheeldown") Native.Wheel(b.Value == "wheelup" ? 120 : -120, false);
                     else if (b.Value == "wheelleft" || b.Value == "wheelright") Native.Wheel(b.Value == "wheelright" ? 120 : -120, true);

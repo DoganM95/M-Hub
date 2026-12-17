@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Mouse9
 {
+    public class App1 { public string Name, Path; public bool Open; } // an app to pick from
+
     static class Native
     {
         public static readonly IntPtr Tag = new IntPtr(0x4D3930);       // marks input this app sends, so it never reacts to itself
@@ -97,6 +101,62 @@ namespace Mouse9
             if (path != null && path.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) // Store apps live in a child window
                 EnumChildWindows(hwnd, (h, _) => { GetWindowThreadProcessId(h, out int c); if (c != pid && PathOf(c) is string p) { path = p; return false; } return true; }, IntPtr.Zero);
             return path;
+        }
+        // Passing through these is not "using another app": the taskbar, Start, search, Alt+Tab, the volume and notification panels, the lock screen.
+        static readonly HashSet<string> Shell = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "StartMenuExperienceHost.exe", "SearchHost.exe", "SearchApp.exe", "SearchUI.exe", "ShellExperienceHost.exe", "ShellHost.exe", "TextInputHost.exe", "LockApp.exe", "LogonUI.exe" };
+        static readonly HashSet<string> Folders = new HashSet<string> { "CabinetWClass", "ExploreWClass", "Progman", "WorkerW" }; // Explorer's real windows: folders and the desktop
+        /// <summary>The app a window belongs to, or null when the window is only part of Windows itself. starting = a Store app that has not drawn its window yet.</summary>
+        public static string FrontApp(IntPtr hwnd, out bool starting)
+        {
+            starting = false; GetWindowThreadProcessId(hwnd, out int pid); var p = ProcessPath(hwnd);
+            if (p == null) try { using var x = System.Diagnostics.Process.GetProcessById(pid); p = x.ProcessName + ".exe"; } catch (ArgumentException) { return null; } // a protected game hides its folder, not its name
+            var n = Path.GetFileName(p); if (n.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) { starting = true; return null; }
+            return Shell.Contains(n) || (n.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) && !Folders.Contains(ClassOf(hwnd))) ? null : p;
+        }
+        static string ClassOf(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, s.Capacity); return s.ToString(); }
+        [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+        [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextLength(IntPtr h);
+        [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+
+        /// <summary>Open apps first, then everything in the Start menu. Takes about a second, so call it in the background.</summary>
+        public static List<App1> Apps()
+        {
+            var r = new List<App1>(); int own = System.Diagnostics.Process.GetCurrentProcess().Id;
+            void Add(string name, string path, bool open) { if (!r.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase) || (Config.SameApp(a.Path, path) && !(Path.IsPathRooted(path) && Path.IsPathRooted(a.Path))))) r.Add(new App1 { Name = name, Path = path, Open = open }); }
+            EnumWindows((h, _) =>
+            {
+                GetWindowThreadProcessId(h, out int pid); if (pid == own || !IsWindowVisible(h) || GetWindowTextLength(h) == 0 || (DwmGetWindowAttribute(h, 14, out int hidden, 4) == 0 && hidden != 0)) return true;
+                if (FrontApp(h, out var _) is string p && ClassOf(h) != "Progman") Add(AppName(p), p, true); return true;
+            }, IntPtr.Zero);
+            r = r.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); int open = r.Count;
+            try
+            {
+                var shell = Activator.CreateInstance(System.Type.GetTypeFromProgID("WScript.Shell")); object Get(object o, string n, System.Reflection.BindingFlags f, params object[] a) => o.GetType().InvokeMember(n, f, null, o, a);
+                const System.Reflection.BindingFlags call = System.Reflection.BindingFlags.InvokeMethod, read = System.Reflection.BindingFlags.GetProperty;
+                foreach (var root in new[] { Environment.SpecialFolder.CommonPrograms, Environment.SpecialFolder.Programs }) foreach (var f in Links(Environment.GetFolderPath(root)))
+                    try
+                    {
+                        var l = Get(shell, "CreateShortcut", call, f); var target = (string)Get(l, "TargetPath", read); var args = (string)Get(l, "Arguments", read); var name = Path.GetFileNameWithoutExtension(f); if (!target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                        int at = args.IndexOf("--processStart ", StringComparison.OrdinalIgnoreCase); if (at >= 0) target = args.Substring(at + 15).Trim().Split(' ')[0].Trim('"'); // Discord and others start through an updater
+                        else if (!File.Exists(target) || target.IndexOf(@"\Windows\Installer\", StringComparison.OrdinalIgnoreCase) >= 0 || target.EndsWith("_proxy.exe", StringComparison.OrdinalIgnoreCase) || System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(target) + "|" + name, "unins|deinstall", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                        Add(name, target, false);
+                    }
+                    catch (Exception x) when (x is System.Reflection.TargetInvocationException || x is COMException || x is ArgumentException) { } // a broken shortcut
+            }
+            catch (Exception x) when (x is COMException || x is ArgumentNullException || x is IOException || x is UnauthorizedAccessException) { } // no Start menu to read; open apps and Browse still work
+            return r.Take(open).Concat(r.Skip(open).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)).ToList();
+        }
+        static IEnumerable<string> Links(string dir)
+        {
+            string[] files = { }, dirs = { }; try { files = Directory.GetFiles(dir, "*.lnk"); dirs = Directory.GetDirectories(dir); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException || x is ArgumentException) { }
+            return files.Concat(dirs.SelectMany(Links));
+        }
+        public static string AppName(string path)
+        {
+            try { var n = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim(); if (!string.IsNullOrEmpty(n)) return n; } catch (Exception x) when (x is IOException || x is ArgumentException) { }
+            return Path.GetFileNameWithoutExtension(path);
         }
         static string PathOf(int pid)
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -7,7 +8,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.10.1")]
+[assembly: System.Reflection.AssemblyVersion("0.11.0")]
 [assembly: System.Reflection.AssemblyTitle("Mouse9")]
 [assembly: System.Reflection.AssemblyProduct("Mouse9")]
 
@@ -16,7 +17,7 @@ namespace Mouse9
     public partial class App : Application
     {
         public Config Cfg; public Engine Engine; public Input Input;
-        Forms.NotifyIcon tray; MainWindow window; Mutex single; DispatcherTimer backupTimer; bool dirty;
+        Forms.NotifyIcon tray; MainWindow window; Mutex single; DispatcherTimer backupTimer; bool dirty; List<string> undo = new List<string>(); string saved;
         public string LastBackupProblem { get; private set; }
         public DateTime? LastBackup { get; private set; }
 
@@ -30,6 +31,7 @@ namespace Mouse9
             var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Mouse9.Show" + Store.Dir.GetHashCode());
             single = new Mutex(true, "Mouse9.Single" + Store.Dir.GetHashCode(), out bool first);
             if (!first && CloseOlderBuild()) try { first = single.WaitOne(5000); } catch (AbandonedMutexException) { first = true; } // "abandoned" means it is ours now
+            if (!first && e.Args.Contains("--restart")) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
             if (!first) { show.Set(); Shutdown(); return; } // already running: bring that window up
             ThreadPool.RegisterWaitForSingleObject(show, (s, t) => Dispatcher.BeginInvoke(new Action(ShowWindow)), null, -1, false);
             DispatcherUnhandledException += (s, x) => { x.Handled = true; Log(x.Exception.ToString()); MessageBox.Show("Something went wrong: " + x.Exception.Message, "Mouse9"); };
@@ -42,8 +44,8 @@ namespace Mouse9
                     try { var folder = Cfg.BackupFolder; Cfg = Store.FromJson(File.ReadAllText(b.FullName)); Cfg.BackupFolder = folder; } catch (Exception x) { problem = "The backup could not be read: " + x.Message; }
                 Store.Save(Cfg);
             }
-            Engine = new Engine(Cfg); Input = new Input(Engine);
-            Input.AppActivated += p => Engine.AppActivated(Path.GetFileName(p)); Input.CheckForeground();
+            saved = Store.ToJson(Cfg); Engine = new Engine(Cfg); Input = new Input(Engine);
+            Input.AppActivated += p => Engine.AppActivated(p); Input.CheckForeground();
             Engine.Failed += m => Dispatcher.BeginInvoke(new Action(() => tray.ShowBalloonTip(4000, "Mouse9", "An action could not run: " + m, Forms.ToolTipIcon.Warning)));
             backupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) }; backupTimer.Tick += (s, a) => { backupTimer.Stop(); BackupNow(); };
 
@@ -90,8 +92,25 @@ namespace Mouse9
         /// <summary>Saves, applies and schedules a backup. Call after every edit.</summary>
         public void Changed()
         {
+            var now = Store.ToJson(Cfg); if (now != saved) { undo.Add(saved); if (undo.Count > 50) undo.RemoveAt(0); saved = now; }
             try { Store.Save(Cfg); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { MessageBox.Show("Your change could not be saved: " + x.Message, "Mouse9"); }
             Engine.Load(Cfg); dirty = true; backupTimer.Stop(); backupTimer.Start();
+        }
+        /// <summary>Takes back the last edit. Settings that are not edits stay: auto switch, the backup folder and what the button check learned.</summary>
+        public bool Undo()
+        {
+            while (undo.Count > 0)
+            {
+                var c = Store.FromJson(undo[undo.Count - 1]); undo.RemoveAt(undo.Count - 1); c.AutoSwitch = Cfg.AutoSwitch; c.BackupFolder = Cfg.BackupFolder; c.Signals = Cfg.Signals;
+                var json = Store.ToJson(c); if (json == saved) continue; Cfg = c; saved = json; Changed(); return true;
+            }
+            return false;
+        }
+        public static bool IsAdmin => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        public bool RestartAsAdmin()
+        {
+            try { Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--restart") { UseShellExecute = true, Verb = "runas" })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { return false; } // refused
+            Quit(); return true;
         }
         public string BackupNow()
         {
