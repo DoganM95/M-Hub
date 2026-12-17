@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace Mouse9
+namespace MCHub
 {
     // Enum numbers are the file format: never renumber.
     public enum Kind { Default = 0, Disabled = 1, Keys = 2, Mouse = 3, Macro = 4, Text = 5, Launch = 6, Profile = 7, Shift = 8, Precision = 9 }
@@ -51,6 +51,7 @@ namespace Mouse9
         public bool AutoSwitch { get; set; } = true;
         public string DefaultProfile { get; set; } = "";
         public string BackupFolder { get; set; } = "";
+        public string DeviceId { get; set; } = "";                 // the device last shown, a folder name in Devices
         public List<Profile> Profiles { get; set; } = new List<Profile>();
         public List<Macro> Macros { get; set; } = new List<Macro>();
         public Dictionary<string, string> Signals { get; set; } = new Dictionary<string, string>(); // hardware signal -> control, learned by the button check
@@ -85,36 +86,38 @@ namespace Mouse9
             DefaultProfile = Default.Id;
             BackupFolder ??= "";
             Signals ??= new Dictionary<string, string>();
-            foreach (var d in Controls.DefaultSignals) if (!Signals.ContainsKey(d.Key)) Signals[d.Key] = d.Value;
+            DeviceId ??= "";
+            // Before 0.13 the M.O.U.S.9 was the only device and every signal was stored. Now a signal names its device, and only what the button check changed is kept.
+            var mous9 = Device.All.FirstOrDefault(d => d.Id == "MOUS9")?.Defaults;
+            foreach (var k in Signals.Keys.Where(k => !k.Contains(' ')).ToList()) { var v = Signals[k]; Signals.Remove(k); if (mous9 == null || !mous9.TryGetValue(k, out var d) || d != v) Signals["MOUS9 " + k] = v; }
             return this;
         }
         static Dictionary<string, Binding> Clean(Dictionary<string, Binding> d)
         {
             var r = new Dictionary<string, Binding>();
             foreach (var kv in d ?? r)
-                if (kv.Value != null && Controls.Names.ContainsKey(kv.Key)) { kv.Value.Keys ??= new List<int>(); kv.Value.Value ??= ""; kv.Value.Label ??= ""; r[kv.Key] = kv.Value; }
+                if (kv.Value != null && Device.KnownIds.Contains(kv.Key)) { kv.Value.Keys ??= new List<int>(); kv.Value.Value ??= ""; kv.Value.Label ??= ""; r[kv.Key] = kv.Value; }
             return r;
         }
     }
 
-    public static class Controls
-    {
-        public static readonly Dictionary<string, string> Names = new Dictionary<string, string>
-        {
-            ["Left"] = "Left click", ["Right"] = "Right click", ["Middle"] = "Wheel click", ["Back"] = "Back", ["Forward"] = "Forward",
-            ["Wing"] = "Wing button", ["Centre"] = "Centre button", ["Precision"] = "Precision aim", ["ThumbRight"] = "Thumb wheel right",
-            ["ThumbLeft"] = "Thumb wheel left", ["TiltLeft"] = "Wheel tilt left", ["TiltRight"] = "Wheel tilt right", ["WheelUp"] = "Wheel up", ["WheelDown"] = "Wheel down"
-        };
-        // "Wing" is the black button left of the left click. The light at the same spot is only visible from the side and can't be pressed.
-        // b1-b12 is the button order of the mouse's own HID report, as named in the original Mad Catz profiles.
-        public static readonly string[] ByButton = { "Left", "Right", "Middle", "Back", "Forward", "Wing", "Centre", "Precision", "ThumbRight", "ThumbLeft", "TiltLeft", "TiltRight" };
-        public static readonly Dictionary<string, string> DefaultSignals = ByButton.Select((c, i) => new { c, i }).ToDictionary(x => "b" + (x.i + 1), x => x.c)
-            .Concat(new Dictionary<string, string> { ["w+"] = "WheelUp", ["w-"] = "WheelDown", ["hw-"] = "TiltLeft", ["hw+"] = "TiltRight" }).ToDictionary(x => x.Key, x => x.Value);
-    }
-
     public static class Store
     {
-        public static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Mouse9");
+        public static readonly string AppFolder = Path.GetDirectoryName(typeof(Store).Assembly.Location);
+        /// <summary>Where settings are saved. Init picks it at start-up; --data points it elsewhere.</summary>
+        public static string Dir = AppFolder;
+        public static bool Fallback { get; private set; } // the folder of MCHub.exe can't be written to
+        /// <summary>Settings sit next to MCHub.exe, so the folder can be moved, and updated by unpacking a new version into it. Where it can't be written to, as in Program Files, they go to %APPDATA%\MC Hub.</summary>
+        public static void Init()
+        {
+            var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            try { var t = Path.Combine(AppFolder, "write-test.tmp"); File.WriteAllText(t, ""); File.Delete(t); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Dir = Path.Combine(roaming, "MC Hub"); Fallback = true; }
+            var old = Path.Combine(roaming, "Mouse9"); // where this app kept its settings before 0.13, when it was called Mouse9
+            if (!Exists && File.Exists(Path.Combine(old, "config.json")))
+                try { Directory.CreateDirectory(Dir); foreach (var f in new[] { "config.json", "config.json.bak", "button-check.json" }) if (File.Exists(Path.Combine(old, f))) File.Copy(Path.Combine(old, f), Path.Combine(Dir, f), true); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { App.Log("Settings of Mouse9 were not copied: " + e.Message); }
+        }
         static string FilePath => Path.Combine(Dir, "config.json");
         static readonly JavaScriptSerializer Js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         public const int KeepBackups = 30;
@@ -175,20 +178,21 @@ namespace Mouse9
         public static string DefaultBackupFolder()
         {
             var od = Environment.GetEnvironmentVariable("OneDrive");
-            return !string.IsNullOrEmpty(od) && Directory.Exists(od) ? Path.Combine(od, "Backups", "Mouse9") : "";
+            return !string.IsNullOrEmpty(od) && Directory.Exists(od) ? Path.Combine(od, "Backups", "MC Hub") : "";
         }
-        static readonly Regex Mine = new Regex(@"^mouse9-.+-\d{8}-\d{6}\.json$", RegexOptions.IgnoreCase);
+        static readonly Regex Mine = new Regex(@"^(mchub|mouse9)-(.+)-\d{8}-\d{6}\.json$", RegexOptions.IgnoreCase); // mouse9: before 0.13
+        public static string PcOf(string file) => Mine.Match(file).Groups[2].Value;
         public static List<FileInfo> Backups(string folder) =>
             string.IsNullOrEmpty(folder) || !Directory.Exists(folder) ? new List<FileInfo>()
-            : new DirectoryInfo(folder).GetFiles("mouse9-*.json").Where(f => Mine.IsMatch(f.Name)).OrderByDescending(f => f.Name.Substring(f.Name.Length - 20)).ToList();
+            : new DirectoryInfo(folder).GetFiles("*.json").Where(f => Mine.IsMatch(f.Name)).OrderByDescending(f => f.Name.Substring(f.Name.Length - 20)).ToList();
 
         // Returns the new file, or null when the newest backup from this PC already matches.
         public static string Backup(Config c)
         {
             if (string.IsNullOrEmpty(c.BackupFolder)) return null;
             Directory.CreateDirectory(c.BackupFolder);
-            var json = ToJson(c); var prefix = "mouse9-" + Environment.MachineName + "-";
-            var own = Backups(c.BackupFolder).Where(f => f.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+            var json = ToJson(c); var prefix = "mchub-" + Environment.MachineName + "-";
+            var own = Backups(c.BackupFolder).Where(f => string.Equals(PcOf(f.Name), Environment.MachineName, StringComparison.OrdinalIgnoreCase)).ToList();
             if (own.Count > 0 && File.ReadAllText(own[0].FullName) == json) return null;
             var path = Path.Combine(c.BackupFolder, prefix + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
             WriteDurable(path, json);

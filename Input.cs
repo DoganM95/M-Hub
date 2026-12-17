@@ -9,19 +9,17 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using static Mouse9.Native;
+using static MCHub.Native;
 
-namespace Mouse9
+namespace MCHub
 {
     /// <summary>
-    /// Listens to the M.O.U.S.9. A low-level hook can block a click but cannot tell which mouse made it; raw input knows the mouse but cannot block.
+    /// Listens to the device MC Hub shows (Device.Active). A low-level hook can block a click but cannot tell which mouse made it; raw input knows the mouse but cannot block.
     /// So a remapped click is held back by the hook, matched with its raw input report, then either runs its action (this mouse) or is passed on (any other mouse).
     /// Signals: b1..b32 buttons, w+/w- wheel, hw+/hw- sideways, v{byte}.{bit} on the mouse's own vendor channel.
     /// </summary>
     public class Input : IDisposable
     {
-        static readonly Regex Vid = new Regex(@"vid(&0[12]|_)0738", RegexOptions.IgnoreCase); // Bluetooth and USB spelling of the Mad Catz vendor id
-        public static bool IsOurs(string device) => Vid.IsMatch(device);
         const int GiveUpMs = 80;
 
         class Event { public string Signal; public bool Down; public int Delta; public long At; public bool Ours; }
@@ -29,7 +27,7 @@ namespace Mouse9
         IntPtr hook, fgHook; HookProc hookProc; WinEventProc fgProc; volatile bool closing;
         readonly List<Event> waiting = new List<Event>(), early = new List<Event>();
         readonly Dictionary<string, int> blocked = new Dictionary<string, int>(); readonly HashSet<string> passedOn = new HashSet<string>(); // counted, as two mice can hold the same button
-        readonly Dictionary<IntPtr, bool> ours = new Dictionary<IntPtr, bool>(); uint lastRaw;
+        readonly Dictionary<IntPtr, bool> ours = new Dictionary<IntPtr, bool>(); uint lastRaw; readonly Action onDevice;
         static readonly Stopwatch Clock = Stopwatch.StartNew();
         static readonly int OwnPid = Process.GetCurrentProcess().Id;
 
@@ -50,12 +48,13 @@ namespace Mouse9
             if (error != null) throw new InvalidOperationException("Could not listen to the mouse: " + error.Message, error);
             new Thread(ReadVendorChannel) { IsBackground = true, Name = "vendor channel" }.Start();
             engine.ProfileChanged += _ => UpdateHook(); UpdateHook();
+            onDevice = () => disp.BeginInvoke(new Action(ours.Clear)); Device.Changed += onDevice; // another device is shown: which mouse is ours is asked again
         }
 
         void Setup()
         {
             disp = Dispatcher.CurrentDispatcher;
-            window = new HwndSource(new HwndSourceParameters("Mouse9 input") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); window.AddHook(WndProc);
+            window = new HwndSource(new HwndSourceParameters("MC Hub input") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); window.AddHook(WndProc);
             if (!RegisterRawInputDevices(new[] { new RID { page = 1, usage = 2, flags = 0x100, hwnd = window.Handle } }, 1, Marshal.SizeOf(typeof(RID)))) throw new Win32Exception();
             hookProc = OnHook; fgProc = OnForeground;
             fgHook = SetWinEventHook(3, 3, IntPtr.Zero, fgProc, 0, 0, 0);
@@ -129,7 +128,7 @@ namespace Mouse9
                 else if (!ours.TryGetValue(hd.device, out mine))
                 {
                     var n = new StringBuilder(512); int len = n.Capacity; GetRawInputDeviceInfo(hd.device, 0x20000007, n, ref len);
-                    ours[hd.device] = mine = IsOurs(n.ToString());
+                    ours[hd.device] = mine = Device.Active.Matches(n.ToString());
                 }
                 for (int b = 0; b < 5; b++)
                 {
@@ -186,12 +185,12 @@ namespace Mouse9
             {
                 try
                 {
-                    var path = VendorChannelPath();
+                    var dev = Device.Active; var path = VendorChannelPath(dev);
                     if (path != null) using (var f = CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
                         if (!f.IsInvalid) using (var s = new FileStream(f, FileAccess.Read, 1))
                         {
                             byte[] b = new byte[10], last = new byte[10]; int n;
-                            while (!closing && (n = s.Read(b, 0, b.Length)) > 0)
+                            while (!closing && (n = s.Read(b, 0, b.Length)) > 0 && dev == Device.Active)
                             {
                                 var hex = BitConverter.ToString(b, 0, n);
                                 for (int i = 1; i < n; i++) for (int bit = 0; bit < 8; bit++)
@@ -215,7 +214,7 @@ namespace Mouse9
 
         public void Dispose()
         {
-            closing = true;
+            closing = true; Device.Changed -= onDevice;
             disp.Invoke(() => { if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); UnhookWinEvent(fgHook); timer.Stop(); poll.Stop(); window.Dispose(); });
             disp.InvokeShutdown();
         }

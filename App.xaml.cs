@@ -6,13 +6,14 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.12.0")]
-[assembly: System.Reflection.AssemblyTitle("Mouse9")]
-[assembly: System.Reflection.AssemblyProduct("Mouse9")]
+[assembly: System.Reflection.AssemblyVersion("0.13.0")]
+[assembly: System.Reflection.AssemblyTitle("MC Hub")]
+[assembly: System.Reflection.AssemblyProduct("MC Hub")]
 
-namespace Mouse9
+namespace MCHub
 {
     public partial class App : Application
     {
@@ -25,42 +26,52 @@ namespace Mouse9
         {
             base.OnStartup(e);
             string Arg(string n) { int i = Array.IndexOf(e.Args, n); return i >= 0 && i + 1 < e.Args.Length ? e.Args[i + 1] : null; }
-            if (Arg("--data") is string dir) Store.Dir = Path.GetFullPath(dir);
+            if (Arg("--data") is string dir) Store.Dir = Path.GetFullPath(dir); else { CloseMouse9(); Store.Init(); Autostart.Repoint(); }
             if (Arg("--selftest") is string report) { Shutdown(SelfTest.Run(report, Arg("--old"))); return; }
 
-            var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Mouse9.Show" + Store.Dir.GetHashCode());
-            single = new Mutex(true, "Mouse9.Single" + Store.Dir.GetHashCode(), out bool first);
+            var show = new EventWaitHandle(false, EventResetMode.AutoReset, "MCHub.Show" + Store.Dir.GetHashCode());
+            single = new Mutex(true, "MCHub.Single" + Store.Dir.GetHashCode(), out bool first);
             if (!first && CloseOlderBuild()) try { first = single.WaitOne(5000); } catch (AbandonedMutexException) { first = true; } // "abandoned" means it is ours now
             if (!first && e.Args.Contains("--restart")) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
             if (!first) { show.Set(); Shutdown(); return; } // already running: bring that window up
             ThreadPool.RegisterWaitForSingleObject(show, (s, t) => Dispatcher.BeginInvoke(new Action(ShowWindow)), null, -1, false);
-            DispatcherUnhandledException += (s, x) => { x.Handled = true; Log(x.Exception.ToString()); MessageBox.Show("Something went wrong: " + x.Exception.Message, "Mouse9"); };
+            DispatcherUnhandledException += (s, x) => { x.Handled = true; Log(x.Exception.ToString()); MessageBox.Show("Something went wrong: " + x.Exception.Message, "MC Hub"); };
 
             bool fresh = !Store.Exists; Cfg = Store.Load(out var problem);
             if (fresh && Arg("--data") == null)
             {
                 Cfg.BackupFolder = Store.DefaultBackupFolder(); var b = Store.Backups(Cfg.BackupFolder).FirstOrDefault();
-                if (b != null && MessageBox.Show($"A Mouse9 backup from {b.LastWriteTime:g} was found in your cloud folder. Restore it?", "Mouse9", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                if (b != null && MessageBox.Show($"A backup from {b.LastWriteTime:g} was found in your cloud folder. Restore it?", "MC Hub", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                     try { var folder = Cfg.BackupFolder; Cfg = Store.FromJson(File.ReadAllText(b.FullName)); Cfg.BackupFolder = folder; } catch (Exception x) { problem = "The backup could not be read: " + x.Message; }
                 Store.Save(Cfg);
             }
+            Device.Verify(); Device.Use(Cfg, Native.HidPaths());
             saved = Store.ToJson(Cfg); Engine = new Engine(Cfg); Input = new Input(Engine);
             Input.AppActivated += p => Engine.AppActivated(p); Input.CheckForeground();
-            Engine.Failed += m => Dispatcher.BeginInvoke(new Action(() => tray.ShowBalloonTip(4000, "Mouse9", "An action could not run: " + m, Forms.ToolTipIcon.Warning)));
+            Engine.Failed += m => Dispatcher.BeginInvoke(new Action(() => tray.ShowBalloonTip(4000, "MC Hub", "An action could not run: " + m, Forms.ToolTipIcon.Warning)));
             backupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) }; backupTimer.Tick += (s, a) => { backupTimer.Stop(); BackupNow(); };
 
-            tray = new Forms.NotifyIcon { Text = "Mouse9", Visible = true, ContextMenuStrip = new Forms.ContextMenuStrip() };
-            using (var i = GetResourceStream(new Uri("Mouse9.ico", UriKind.Relative)).Stream) tray.Icon = new System.Drawing.Icon(i);
+            tray = new Forms.NotifyIcon { Text = "MC Hub", Visible = true, ContextMenuStrip = new Forms.ContextMenuStrip() };
+            using (var i = GetResourceStream(new Uri("MCHub.ico", UriKind.Relative)).Stream) tray.Icon = new System.Drawing.Icon(i);
             tray.MouseClick += (s, a) => { if (a.Button == Forms.MouseButtons.Left) ShowWindow(); };
             tray.ContextMenuStrip.Opening += (s, a) => { a.Cancel = false; FillMenu(); };
-            Engine.ProfileChanged += p => Dispatcher.BeginInvoke(new Action(() => { if (tray != null) tray.Text = ("Mouse9: " + (Engine.Paused ? "paused" : p.Name)) is var t && t.Length > 63 ? t.Substring(0, 63) : t; }));
+            Engine.ProfileChanged += p => Dispatcher.BeginInvoke(new Action(() => { if (tray != null) tray.Text = ("MC Hub: " + (Engine.Paused ? "paused" : p.Name)) is var t && t.Length > 63 ? t.Substring(0, 63) : t; }));
             SessionEnding += (s, a) => Quit();
             if (!e.Args.Contains("--tray")) ShowWindow();
-            if (problem != null) MessageBox.Show(problem, "Mouse9");
+            if (problem != null) MessageBox.Show(problem, "MC Hub");
             backupTimer.Start(); // catches up if the last run ended before its backup; does nothing when the newest one already matches
         }
 
-        /// <summary>Ends a running Mouse9 that was started from this same file before the file was updated. Settings are saved on every edit, so nothing is lost.</summary>
+        /// <summary>Ends Mouse9, as this app was called before 0.13. Left running, both would act on every click.</summary>
+        static void CloseMouse9()
+        {
+            using var me = Process.GetCurrentProcess();
+            foreach (var p in Process.GetProcessesByName("Mouse9")) using (p)
+                try { if (p.SessionId == me.SessionId && p.MainModule.FileVersionInfo.ProductName == "Mouse9") { p.Kill(); p.WaitForExit(5000); } }
+                catch (Exception x) when (x is System.ComponentModel.Win32Exception || x is InvalidOperationException) { } // runs as administrator, or has just ended
+        }
+
+        /// <summary>Ends a running MC Hub that was started from this same file before the file was updated. Settings are saved on every edit, so nothing is lost.</summary>
         static bool CloseOlderBuild()
         {
             using var me = Process.GetCurrentProcess(); var file = me.MainModule.FileName; bool closed = false;
@@ -73,7 +84,7 @@ namespace Mouse9
         void FillMenu()
         {
             var m = tray.ContextMenuStrip.Items; m.Clear();
-            m.Add("Open Mouse9", null, (s, a) => ShowWindow()); m.Add(new Forms.ToolStripSeparator());
+            m.Add("Open MC Hub", null, (s, a) => ShowWindow()); m.Add(new Forms.ToolStripSeparator());
             foreach (var p in Cfg.Profiles.Take(30))
                 ((Forms.ToolStripMenuItem)m.Add(p.Name, null, (s, a) => { Cfg.AutoSwitch = false; Changed(); Engine.Switch(p.Id); window?.RefreshAll(); })).Checked = p.Id == Engine.Current.Id; // picking one by hand keeps it
             m.Add(new Forms.ToolStripSeparator());
@@ -93,7 +104,7 @@ namespace Mouse9
         public void Changed()
         {
             var now = Store.ToJson(Cfg); if (now != saved) { undo.Add(saved); if (undo.Count > 50) undo.RemoveAt(0); saved = now; }
-            try { Store.Save(Cfg); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { MessageBox.Show("Your change could not be saved: " + x.Message, "Mouse9"); }
+            try { Store.Save(Cfg); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { MessageBox.Show("Your change could not be saved: " + x.Message, "MC Hub"); }
             Engine.Load(Cfg); dirty = true; backupTimer.Stop(); backupTimer.Start();
         }
         /// <summary>Takes back the last edit. Settings that are not edits stay: auto switch, the backup folder and what the button check learned.</summary>
@@ -101,7 +112,7 @@ namespace Mouse9
         {
             while (undo.Count > 0)
             {
-                var c = Store.FromJson(undo[undo.Count - 1]); undo.RemoveAt(undo.Count - 1); c.AutoSwitch = Cfg.AutoSwitch; c.BackupFolder = Cfg.BackupFolder; c.Signals = Cfg.Signals;
+                var c = Store.FromJson(undo[undo.Count - 1]); undo.RemoveAt(undo.Count - 1); c.AutoSwitch = Cfg.AutoSwitch; c.BackupFolder = Cfg.BackupFolder; c.Signals = Cfg.Signals; c.DeviceId = Cfg.DeviceId;
                 var json = Store.ToJson(c); if (json == saved) continue; Cfg = c; saved = json; Changed(); return true;
             }
             return false;
@@ -124,6 +135,33 @@ namespace Mouse9
             if (tray == null) return;
             tray.Dispose(); tray = null; if (dirty) BackupNow();
             Input.Dispose(); Engine.Dispose(); Shutdown();
+        }
+    }
+
+    /// <summary>Start with Windows: a Run value, and the StartupApproved flag that Task Manager uses to switch it off without removing it.</summary>
+    static class Autostart
+    {
+        const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", Name = "MC Hub";
+        static string Line => $"\"{System.Reflection.Assembly.GetExecutingAssembly().Location}\" --tray";
+        public static string Command { get { using var k = Registry.CurrentUser.OpenSubKey(Run); return k?.GetValue(Name) as string; } }
+        // 02 on, 03 off; Windows writes other even and odd numbers too
+        public static bool On { get { if (Command == null) return false; using var k = Registry.CurrentUser.OpenSubKey(Approved); return !(k?.GetValue(Name) is byte[] b) || b.Length == 0 || (b[0] & 1) == 0; } }
+        public static void Enable()
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(Run)) k.SetValue(Name, Line);
+            using (var a = Registry.CurrentUser.CreateSubKey(Approved)) a.SetValue(Name, new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+        }
+        public static void Disable() { var b = new byte[12]; b[0] = 3; BitConverter.GetBytes(DateTime.Now.ToFileTime()).CopyTo(b, 4); using var a = Registry.CurrentUser.CreateSubKey(Approved); a.SetValue(Name, b, RegistryValueKind.Binary); } // with the time it was switched off, as Task Manager writes it
+        public static void Remove()
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(Run, true)) k?.DeleteValue(Name, false);
+            using (var a = Registry.CurrentUser.OpenSubKey(Approved, true)) a?.DeleteValue(Name, false);
+        }
+        /// <summary>After the folder was moved, the entry would start nothing, so it follows this copy.</summary>
+        public static void Repoint()
+        {
+            var c = Command; if (c == null || c == Line) return; var exe = c.StartsWith("\"") ? c.Split('"')[1] : c.Split(' ')[0];
+            try { if (!File.Exists(exe)) using (var k = Registry.CurrentUser.CreateSubKey(Run)) k.SetValue(Name, Line); } catch (Exception x) when (x is ArgumentException || x is UnauthorizedAccessException || x is System.Security.SecurityException) { }
         }
     }
 }

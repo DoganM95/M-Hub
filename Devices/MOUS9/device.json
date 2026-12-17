@@ -1,0 +1,49 @@
+{
+  "name": "M.O.U.S.9",
+  "notes": "Bluetooth Smart mouse. Wing is the black button left of the left click; the blue light next to it is only drawn in the side view and can't be pressed. The extra buttons also report on the vendor channel (HID collection col02).",
+  "vendorId": "0738",
+  "productIds": ["1715"],
+  "bluetoothName": "M.O.U.S",
+  "vendorChannel": "col02",
+  "buttons": ["Left", "Right", "Middle", "Back", "Forward", "Wing", "Centre", "Precision", "ThumbRight", "ThumbLeft", "TiltLeft", "TiltRight"],
+  "controls": [
+    { "id": "Left" },
+    { "id": "Right" },
+    { "id": "Middle" },
+    { "id": "WheelUp" },
+    { "id": "WheelDown" },
+    { "id": "TiltLeft" },
+    { "id": "TiltRight" },
+    { "id": "Centre", "name": "Centre button" },
+    { "id": "Wing", "name": "Wing button" },
+    { "id": "Back" },
+    { "id": "Forward" },
+    { "id": "Precision", "name": "Precision aim" },
+    { "id": "ThumbLeft", "name": "Thumb wheel left", "icon": "left", "turns": true },
+    { "id": "ThumbRight", "name": "Thumb wheel right", "icon": "right", "turns": true }
+  ],
+  "views": [
+    {
+      "name": "Top",
+      "art": "top.svg",
+      "labelOverlap": 60,
+      "labels": [
+        { "title": "Left click", "side": "left", "controls": ["Left"] },
+        { "title": "Wing button", "side": "left", "controls": ["Wing"] },
+        { "title": "Centre button", "side": "left", "controls": ["Centre"] },
+        { "title": "Right click", "side": "right", "controls": ["Right"] },
+        { "title": "Scroll wheel", "side": "right", "pin": "TiltRight", "controls": ["WheelUp", "Middle", "WheelDown", "TiltLeft", "TiltRight"] }
+      ]
+    },
+    {
+      "name": "Side",
+      "art": "side.svg",
+      "labels": [
+        { "title": "Precision aim", "side": "left", "controls": ["Precision"] },
+        { "title": "Forward", "side": "left", "controls": ["Forward"] },
+        { "title": "Back", "side": "left", "controls": ["Back"] },
+        { "title": "Thumb wheel", "side": "right", "pin": "ThumbRight", "controls": ["ThumbLeft", "ThumbRight"] }
+      ]
+    }
+  ]
+}

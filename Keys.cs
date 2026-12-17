@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 
-namespace Mouse9
+namespace MCHub
 {
     public static class KeyNames
     {

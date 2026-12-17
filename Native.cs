@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Mouse9
+namespace MCHub
 {
     public class App1 { public string Name, Path; public bool Open; } // an app to pick from
 
@@ -88,7 +88,7 @@ namespace Mouse9
         static int lastSpeed;
         public static int WindowsPointerSpeed => int.TryParse(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Mouse", "MouseSensitivity", "10") as string, out var v) ? Math.Max(1, Math.Min(20, v)) : 10;
         // Not written to the user's profile, so Windows' own setting always comes back at the next sign-in.
-        // Windows' "activate a window by hovering over it with the mouse" (X-Mouse). Windows keeps these settings; Mouse9 only reads and changes them.
+        // Windows' "activate a window by hovering over it with the mouse" (X-Mouse). Windows keeps these settings; MC Hub only reads and changes them.
         [DllImport("user32")] static extern bool SystemParametersInfo(uint a, uint b, out int v, uint f);
         static int Spi(uint get) => SystemParametersInfo(get, 0, out int v, 0) ? v : 0;
         static void Spi(uint set, int v) => SystemParametersInfo(set, 0, new IntPtr(v), 3); // 3: save it and tell open apps
@@ -173,40 +173,41 @@ namespace Mouse9
         }
 
         // ---- device lookup ----
-        public static string VendorChannelPath()
+        /// <summary>Every HID interface that is present, such as \\?\hid#{...}_dev_vid&amp;010738_pid&amp;1715...&amp;col02#...</summary>
+        public static List<string> HidPaths()
         {
-            HidD_GetHidGuid(out var g); var set = SetupDiGetClassDevs(ref g, null, IntPtr.Zero, 0x12); var buf = Marshal.AllocHGlobal(2048);
+            var r = new List<string>(); HidD_GetHidGuid(out var g); var set = SetupDiGetClassDevs(ref g, null, IntPtr.Zero, 0x12); var buf = Marshal.AllocHGlobal(2048);
             try
             {
                 for (int i = 0; ; i++)
                 {
                     var d = new DEVIF { size = Marshal.SizeOf(typeof(DEVIF)) };
-                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref g, i, ref d)) return null;
+                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref g, i, ref d)) return r;
                     Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
-                    if (!SetupDiGetDeviceInterfaceDetail(set, ref d, buf, 2048, IntPtr.Zero, IntPtr.Zero)) continue;
-                    var p = Marshal.PtrToStringUni(buf + 4);
-                    if (Input.IsOurs(p) && p.IndexOf("col02", StringComparison.OrdinalIgnoreCase) > 0) return p;
+                    if (SetupDiGetDeviceInterfaceDetail(set, ref d, buf, 2048, IntPtr.Zero, IntPtr.Zero)) r.Add(Marshal.PtrToStringUni(buf + 4));
                 }
             }
             finally { Marshal.FreeHGlobal(buf); SetupDiDestroyDeviceInfoList(set); }
         }
+        public static string VendorChannelPath(Device d) => d.VendorChannel == "" ? null : HidPaths().FirstOrDefault(p => d.Matches(p) && p.IndexOf(d.VendorChannel, StringComparison.OrdinalIgnoreCase) > 0);
 
         static PROPKEY Friendly = new PROPKEY("a45c254e-df1c-4efd-8020-67d146a850e0", 14), Battery = new PROPKEY("104EA319-6EE2-4701-BD47-8DDBF425BBE5", 2), Connected = new PROPKEY("83DA6326-97A6-4088-9453-A1923F573B29", 15);
         /// <summary>Connection and battery as Windows reports them. Battery is -1 when unknown.</summary>
-        public static (bool connected, int battery) MouseStatus()
+        public static (bool connected, int battery) MouseStatus(Device dev, IList<string> paths)
         {
+            if (dev.BluetoothName == "") return (paths.Any(dev.Matches), -1);
             var set = SetupDiGetClassDevs(IntPtr.Zero, "BTHLE", IntPtr.Zero, 6); var b = new byte[512];
             try
             {
                 var d = new DEVINFO { size = Marshal.SizeOf(typeof(DEVINFO)) };
                 for (int i = 0; SetupDiEnumDeviceInfo(set, i, ref d); i++)
                 {
-                    if (!SetupDiGetDeviceProperty(set, ref d, ref Friendly, out _, b, b.Length, out int n, 0) || !Encoding.Unicode.GetString(b, 0, n).Contains("M.O.U.S")) continue;
+                    if (!SetupDiGetDeviceProperty(set, ref d, ref Friendly, out _, b, b.Length, out int n, 0) || !Encoding.Unicode.GetString(b, 0, n).Contains(dev.BluetoothName)) continue;
                     bool on = SetupDiGetDeviceProperty(set, ref d, ref Connected, out _, b, b.Length, out _, 0) && b[0] != 0;
                     int bat = SetupDiGetDeviceProperty(set, ref d, ref Battery, out _, b, b.Length, out _, 0) ? b[0] : -1;
                     return (on, bat);
                 }
-                return (VendorChannelPath() != null, -1);
+                return (paths.Any(dev.Matches), -1);
             }
             finally { SetupDiDestroyDeviceInfoList(set); }
         }

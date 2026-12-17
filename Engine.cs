@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 
-namespace Mouse9
+namespace MCHub
 {
     /// <summary>Decides what a control does in the current profile and plays it. Presses run in order on one thread; each macro gets its own.</summary>
     public class Engine : IDisposable
@@ -58,7 +58,7 @@ namespace Mouse9
             return control == "Left" && b.Kind != Kind.Default && !HasLeftClick(p) ? Plain : b; // never lock the user out of clicking
         }
         public static bool HasLeftClick(Profile p) => p.Buttons.Any(x => x.Key != "Left" && x.Value.Kind == Kind.Mouse && x.Value.Value == "1");
-        public string ControlFor(string signal) => cfg.Signals.TryGetValue(signal, out var c) ? c : null;
+        public string ControlFor(string signal) => cfg.Signals.TryGetValue(Device.Active.Id + " " + signal, out var c) || Device.Active.Defaults.TryGetValue(signal, out c) ? c : null;
         public bool IsRemapped(string control) => Resolve(control).Kind != Kind.Default;
         public bool NeedsHook => !paused && current.Buttons.Concat(current.Shift).Any(x => x.Value.Kind != Kind.Default);
 

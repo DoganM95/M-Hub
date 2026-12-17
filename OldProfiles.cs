@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Mouse9
+namespace MCHub
 {
     /// <summary>Reads the original Mad Catz .pr0 profiles.</summary>
     public static class OldProfiles
@@ -73,8 +73,9 @@ namespace Mouse9
             foreach (var b in root.All("assignments").SelectMany(a => a.All("button")))
             {
                 int n = Num(b["button"]) & 0xFFFF; var band = b.All("band").FirstOrDefault();
-                if (n < 1 || n > Controls.ByButton.Length || band?["command"] == null || !commands.TryGetValue(band["command"], out var cmd)) continue;
-                var bind = Convert_(cmd, name, macros); if (bind != null) p.Buttons[Controls.ByButton[n - 1]] = bind;
+                var buttons = Device.Active.Buttons; // the old software numbered the buttons as the device reports them
+                if (n < 1 || n > buttons.Count || buttons[n - 1] == "" || band?["command"] == null || !commands.TryGetValue(band["command"], out var cmd)) continue;
+                var bind = Convert_(cmd, name, macros); if (bind != null) p.Buttons[buttons[n - 1]] = bind;
             }
             return p;
         }

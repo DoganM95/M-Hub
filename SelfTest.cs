@@ -7,9 +7,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Threading;
 
-namespace Mouse9
+namespace MCHub
 {
-    /// <summary>Mouse9.exe --selftest report.txt --data tempfolder [--old folder]. Uses the real hooks; everything the app sends is recorded and held back, so nothing reaches other apps.</summary>
+    /// <summary>MCHub.exe --selftest report.txt --data tempfolder [--old folder]. Uses the real hooks; everything the app sends is recorded and held back, so nothing reaches other apps.</summary>
     static class SelfTest
     {
         static readonly List<(string what, long at)> seen = new List<(string, long)>(); static readonly Stopwatch clock = Stopwatch.StartNew();
@@ -36,7 +36,7 @@ namespace Mouse9
 
         public static int Run(string report, string old)
         {
-            try { Files(); Profiles(); if (old != null) Old(old); Live(); } catch (Exception e) { Check("no crash", false, e.ToString()); }
+            try { Files(); Profiles(); Devices(); if (old != null) Old(old); Live(); } catch (Exception e) { Check("no crash", false, e.ToString()); }
             log.Add(failed == 0 ? "ALL PASSED" : failed + " FAILED"); File.WriteAllLines(report, log); return failed;
         }
 
@@ -49,10 +49,29 @@ namespace Mouse9
             File.WriteAllText(Path.Combine(Store.Dir, "config.json"), "{ broken"); c = Store.Load(out p); Check("damaged file falls back to the previous save", c.Profiles[0].Name == "Grüße" && p != null && Directory.GetFiles(Store.Dir, "*.damaged-*").Length == 1, p);
             Check("nonsense values are cleaned", Store.FromJson("{\"Profiles\":[{\"Name\":null,\"PointerSpeed\":99,\"Buttons\":{\"Back\":null,\"Nope\":{\"Kind\":2}}},null],\"Macros\":null}").Profiles.Single() is Profile q && q.PointerSpeed == 20 && q.Buttons.Count == 0);
             c.BackupFolder = Path.Combine(Store.Dir, "cloud"); var b1 = Store.Backup(c); Check("backup is written", File.Exists(b1)); Check("unchanged setup is not backed up twice", Store.Backup(c) == null);
-            File.WriteAllText(Path.Combine(c.BackupFolder, "mine.json"), "x"); var mark = "mouse9-" + Environment.MachineName + "-"; File.WriteAllText(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json"), "x");
+            File.WriteAllText(Path.Combine(c.BackupFolder, "mine.json"), "x"); var mark = "mchub-" + Environment.MachineName + "-"; File.WriteAllText(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json"), "x");
             for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(c.BackupFolder, $"{mark}20200101-{i:000000}.json"), "x"); c.Profiles[0].Name = "three"; Thread.Sleep(1100); var b2 = Store.Backup(c);
             Check("only the last 30 of this PC are kept", Directory.GetFiles(c.BackupFolder, mark + "*").Length == Store.KeepBackups && File.Exists(b2)); Check("other files and other PCs are never pruned", File.Exists(Path.Combine(c.BackupFolder, "mine.json")) && File.Exists(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json")));
             Check("backup restores", Store.FromJson(File.ReadAllText(b2)).Profiles[0].Name == "three");
+        }
+
+        static void Devices()
+        {
+            Check("device files load", Device.Problems.Count == 0, string.Join("; ", Device.Problems));
+            foreach (var d in Device.All) { var p = d.CheckDrawings(out _); Check(d.Id + ": drawings match device.json", p.Count == 0, string.Join("; ", p)); }
+            string Try(string json)
+            {
+                json = json.Replace('\'', '"'); int n = Device.Problems.Count; var to = new Dictionary<string, Device>(); Device.Add(to, "Test", "self-test", f => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
+                var r = Device.Problems.Skip(n).FirstOrDefault(); Device.Problems.RemoveRange(n, Device.Problems.Count - n); return r ?? to["Test"].Get("Left").Name + "|" + string.Join(",", to["Test"].Defaults.Select(x => x.Key + "=" + x.Value));
+            }
+            const string ok = "{'name':'X','productIds':['1715'],'buttons':['Left','','Back'],'controls':[{'id':'Left'},{'id':'Back'},{'id':'WheelUp'}],'views':[{'name':'Top','art':'t.svg','labels':[{'title':'L','controls':['Left','Back','WheelUp']}]}]}";
+            var got = Try(ok); Check("a device file gets standard names and signals", got == "Left click|b1=Left,b3=Back,w+=WheelUp", got);
+            got = Try(ok.Replace("'WheelUp']}", "'WheelUp','Nope']}")); Check("a label naming an unknown control is refused", got.Contains("Nope, which is not in"), got);
+            got = Try(ok.Replace("'Back','WheelUp']}", "'Back']}")); Check("a control without a label is refused", got.Contains("WheelUp has no label"), got);
+            got = Try(ok.Replace("'1715'", "'17'")); Check("a wrong product id is refused", got.Contains("productIds"), got);
+            var mous9 = Device.All.Single(d => d.Id == "MOUS9"); Check("the M.O.U.S.9 matches its USB and Bluetooth names only", mous9.Matches(@"\\?\hid#vid_0738&pid_1715&col01#x") && mous9.Matches(@"\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&010738_pid&1715_rev&0120_00159e1143e5&col02#x") && !mous9.Matches(@"\\?\hid#vid_0738&pid_1708#x") && !mous9.Matches(@"\\?\hid#vid_046d&pid_1715#x"));
+            var c = Store.FromJson("{\"Signals\":{\"b1\":\"Left\",\"b6\":\"Centre\"}}"); Check("button check results from before 0.13 belong to the M.O.U.S.9", c.Signals.Count == 1 && c.Signals["MOUS9 b6"] == "Centre", string.Join(",", c.Signals));
+            using var e = new Engine(c); Check("signals follow the device", e.ControlFor("b6") == "Centre" && e.ControlFor("b2") == "Right" && e.ControlFor("w+") == "WheelUp" && e.ControlFor("b13") == null);
         }
 
         static void Profiles()
@@ -108,7 +127,7 @@ namespace Mouse9
             Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Centre"); e.Tap("Centre"); Expect("buttons 6 to 12 work once a signal arrives", "+7C -7C"); e.Paused = true; e.Tap("Centre"); Expect("pausing stops everything", ""); e.Paused = false;
             var speed = Native.WindowsPointerSpeed; Bind(new Binding { Kind = Kind.Mouse, Value = speed < 20 ? "faster" : "slower" }, "Centre"); e.Tap("Centre"); Thread.Sleep(80); Check("pointer speed can be nudged", e.PointerSpeed == (speed < 20 ? speed + 1 : 19)); c.AutoSwitch = true; e.Load(c); e.AppActivated("game.exe"); e.AppActivated("unknown.exe"); Check("and is back to normal after a profile change", e.PointerSpeed == speed);
             string fg = null; input.AppActivated += x => fg = x; input.CheckForeground(); Thread.Sleep(200); log.Add("      foreground app: " + (fg == null ? "none" : Path.GetFileName(fg)));
-            var st = Native.MouseStatus(); log.Add($"      mouse connected={st.connected} battery={st.battery} vendor channel={(Native.VendorChannelPath() != null)}");
+            var st = Native.MouseStatus(Device.Active, Native.HidPaths()); log.Add($"      {Device.Active.Name} connected={st.connected} battery={st.battery} vendor channel={(Native.VendorChannelPath(Device.Active) != null)}");
             Take(0);
         }
     }
