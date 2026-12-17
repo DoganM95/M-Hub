@@ -168,7 +168,7 @@ namespace Mouse9
         // One callout per physical part, so each part needs only one line. The line ends at the data-pin of "pin" in Assets/*.svg.
         static readonly (bool side, string place, string title, string pin, string[] ids)[] Callouts =
         {
-            (false, "left", "Left click", "Left", new[] { "Left" }), (false, "left", "Centre button", "Centre", new[] { "Centre" }), (false, "right", "Right click", "Right", new[] { "Right" }),
+            (false, "left", "Left click", "Left", new[] { "Left" }), (false, "left", "Wing button", "Wing", new[] { "Wing" }), (false, "left", "Centre button", "Centre", new[] { "Centre" }), (false, "right", "Right click", "Right", new[] { "Right" }),
             (false, "right", "Scroll wheel", "TiltRight", new[] { "WheelUp", "Middle", "WheelDown", "TiltLeft", "TiltRight" }),
             (true, "flagleft", "Forward", "Forward", new[] { "Forward" }), (true, "above", "Thumb wheel", "ThumbLeft", new[] { "ThumbLeft", "ThumbRight" }), (true, "flagright", "Back", "Back", new[] { "Back" }), (true, "below", "Precision aim", "Precision", new[] { "Precision" })
         };
@@ -457,7 +457,7 @@ namespace Mouse9
         }
 
         // ---------- button check ----------
-        static readonly string[] CheckOrder = { "Left", "Right", "Middle", "WheelUp", "WheelDown", "TiltLeft", "TiltRight", "Centre", "Back", "Forward", "Precision", "ThumbLeft", "ThumbRight", "Wing" };
+        static readonly string[] CheckOrder = { "Left", "Right", "Middle", "WheelUp", "WheelDown", "TiltLeft", "TiltRight", "Centre", "Wing", "Back", "Forward", "Precision", "ThumbLeft", "ThumbRight" };
         int step = -1; Dictionary<string, List<string>> found; List<object> raw; HashSet<string> noise; DispatcherTimer settle; bool wasPaused; Stopwatch checkClock;
         void FillCheck()
         {
@@ -478,7 +478,7 @@ namespace Mouse9
                 return;
             }
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 26) }; for (int i = 0; i < CheckOrder.Length; i++) bar.Children.Add(new Border { Width = 20, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 5, 0), Background = B(i == step ? "Accent" : i < step ? "Muted" : "Hover") }); Add(bar);
-            Add(T($"{step + 1} of {CheckOrder.Length}", 13, "Muted")); Add(T(id.StartsWith("Wheel") || id.StartsWith("Thumb") || id.StartsWith("Tilt") ? Controls.Names[id] + ": one notch" : id == "Wing" ? "Press any button that was not asked for yet" : "Press " + Controls.Names[id].ToLower(), 34, "Text", true, 6, 10));
+            Add(T($"{step + 1} of {CheckOrder.Length}", 13, "Muted")); Add(T(id.StartsWith("Wheel") || id.StartsWith("Thumb") || id.StartsWith("Tilt") ? Controls.Names[id] + ": one notch" : "Press " + Controls.Names[id].ToLower(), 34, "Text", true, 6, 10));
             Add(T(found.TryGetValue(id, out var got) && got.Count > 0 ? "Got it" : "Waiting for a signal", 15, got?.Count > 0 ? "Good" : "Muted", false, 0, 28));
             Add(Row(Btn("No reaction, skip it", NextCheck), Btn("Stop", () => { EndCheck(); FillCheck(); }, "Quiet")));
         }

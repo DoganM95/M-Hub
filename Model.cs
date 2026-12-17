@@ -98,10 +98,10 @@ namespace Mouse9
         public static readonly Dictionary<string, string> Names = new Dictionary<string, string>
         {
             ["Left"] = "Left click", ["Right"] = "Right click", ["Middle"] = "Wheel click", ["Back"] = "Back", ["Forward"] = "Forward",
-            ["Wing"] = "Extra button", ["Centre"] = "Centre button", ["Precision"] = "Precision aim", ["ThumbRight"] = "Thumb wheel right",
+            ["Wing"] = "Wing button", ["Centre"] = "Centre button", ["Precision"] = "Precision aim", ["ThumbRight"] = "Thumb wheel right",
             ["ThumbLeft"] = "Thumb wheel left", ["TiltLeft"] = "Wheel tilt left", ["TiltRight"] = "Wheel tilt right", ["WheelUp"] = "Wheel up", ["WheelDown"] = "Wheel down"
         };
-        // "Wing" (b6) is in no view: the old software had a WingButton, but where it sits on the mouse is unknown. Its assignments are kept and the button check looks for it.
+        // "Wing" is the black button left of the left click. The light at the same spot is only visible from the side and can't be pressed.
         // b1-b12 is the button order of the mouse's own HID report, as named in the original Mad Catz profiles.
         public static readonly string[] ByButton = { "Left", "Right", "Middle", "Back", "Forward", "Wing", "Centre", "Precision", "ThumbRight", "ThumbLeft", "TiltLeft", "TiltRight" };
         public static readonly Dictionary<string, string> DefaultSignals = ByButton.Select((c, i) => new { c, i }).ToDictionary(x => "b" + (x.i + 1), x => x.c)

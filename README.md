@@ -26,7 +26,7 @@ Settings are in `%APPDATA%\Mouse9`. They are plain text, and so are the backups,
 
 - Not yet tested with button presses from a real M.O.U.S.9. The self-test uses simulated input.
 - Windows normally passes on only the first five mouse buttons. Whether the others arrive without a driver is still open. **Button check** in the app shows it. Run it at the PC itself, because Remote Desktop does not pass the mouse's signals on.
-- The old software lists a "WingButton" whose place on the mouse is unknown. Its imported assignments are kept but not shown.
+- The "WingButton" of the old software is taken to be the black button left of the left click. **Button check** confirms it.
 - Apps that run as administrator only get your assignments if Mouse9 does too.
 
 ## Build
