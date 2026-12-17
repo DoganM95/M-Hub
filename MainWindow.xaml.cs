@@ -273,7 +273,7 @@ namespace Mouse9
         {
             (false, "left", "Left click", "Left", new[] { "Left" }), (false, "left", "Wing button", "Wing", new[] { "Wing" }), (false, "left", "Centre button", "Centre", new[] { "Centre" }), (false, "right", "Right click", "Right", new[] { "Right" }),
             (false, "right", "Scroll wheel", "TiltRight", new[] { "WheelUp", "Middle", "WheelDown", "TiltLeft", "TiltRight" }),
-            (true, "left", "Precision aim", "Precision", new[] { "Precision" }), (true, "left", "Forward", "Forward", new[] { "Forward" }), (true, "left", "Back", "Back", new[] { "Back" }), (true, "right", "Thumb wheel", "ThumbLeft", new[] { "ThumbLeft", "ThumbRight" })
+            (true, "left", "Precision aim", "Precision", new[] { "Precision" }), (true, "left", "Forward", "Forward", new[] { "Forward" }), (true, "left", "Back", "Back", new[] { "Back" }), (true, "right", "Thumb wheel", "ThumbRight", new[] { "ThumbLeft", "ThumbRight" })
         };
         static readonly Dictionary<string, string> Direction = new Dictionary<string, string> { ["WheelUp"] = "\uE74A", ["Middle"] = "\uE915", ["WheelDown"] = "\uE74B", ["TiltLeft"] = "\uE72B", ["TiltRight"] = "\uE72A", ["ThumbLeft"] = "\uE72B", ["ThumbRight"] = "\uE72A" };
         static void Place(SvgArt a, double k, double x, double y) { var m = a.Turn; m.Append(new Matrix(k, 0, 0, k, x - a.Box.X * k, y - a.Box.Y * k)); a.Canvas.RenderTransform = new MatrixTransform(m); }
