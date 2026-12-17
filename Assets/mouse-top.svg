@@ -62,14 +62,14 @@
   <!-- wheel well -->
   <path fill="#111111" d="M224,62 L284,62 L284,240 L224,222 Z"/>
   <path fill="#3F3F3F" d="M226,42 Q252,42 277,48 L277,70 L226,67 Z"/>
-  <path data-control="WheelUp" data-pin="253,88" fill="url(#rubber)" d="M241,84 Q253,72 266,84 L266,106 L241,106 Z"/>
+  <path data-control="WheelUp" data-pin="253,88" fill="url(#rubber)" d="M241,84 Q241,80 245,80 L262,80 Q266,80 266,84 L266,106 L241,106 Z"/>
   <path data-control="Middle" data-pin="253,122" fill="url(#rubber)" d="M241,106 L266,106 L266,139 L241,139 Z"/>
-  <path data-control="WheelDown" data-pin="253,156" fill="url(#rubber)" d="M241,139 L266,139 L266,161 Q253,173 241,161 Z"/>
-  <path stroke="#0E0E0E" stroke-width="1.800" d="M241,90 H266 M241,98 H266 M241,106 H266 M241,114 H266 M241,122 H266 M241,130 H266 M241,138 H266 M241,146 H266 M241,154 H266"/>
-  <path data-control="TiltLeft" data-pin="236,122" fill="url(#silver)" d="M240,84 L240,161 Q232,150 232,122 Q232,95 240,84 Z"/>
-  <path fill="none" stroke="#FFFFFF" stroke-width="0.800" opacity="0.5" d="M240,84 L240,161 Q232,150 232,122 Q232,95 240,84 Z"/>
-  <path data-control="TiltRight" data-pin="271,122" fill="url(#silver)" d="M267,84 L267,161 Q275,150 275,122 Q275,95 267,84 Z"/>
-  <path fill="none" stroke="#FFFFFF" stroke-width="0.800" opacity="0.5" d="M267,84 L267,161 Q275,150 275,122 Q275,95 267,84 Z"/>
+  <path data-control="WheelDown" data-pin="253,156" fill="url(#rubber)" d="M241,139 L266,139 L266,161 Q266,165 262,165 L245,165 Q241,165 241,161 Z"/>
+  <path stroke="#0E0E0E" stroke-width="1.800" d="M241,90 H266 M241,98 H266 M241,106 H266 M241,114 H266 M241,122 H266 M241,130 H266 M241,138 H266 M241,146 H266 M241,154 H266 M241,161 H266"/>
+  <path data-control="TiltLeft" data-pin="236,122" fill="url(#silver)" d="M233,86 Q233,82 237,82 L240,82 L240,163 L237,163 Q233,163 233,159 Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="0.800" opacity="0.5" d="M233,86 Q233,82 237,82 L240,82 L240,163 L237,163 Q233,163 233,159 Z"/>
+  <path data-control="TiltRight" data-pin="271,122" fill="url(#silver)" d="M267,82 L270,82 Q274,82 274,86 L274,159 Q274,163 270,163 L267,163 Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="0.800" opacity="0.5" d="M267,82 L270,82 Q274,82 274,86 L274,159 Q274,163 270,163 L267,163 Z"/>
   <path class="e1" data-control="Centre" data-pin="256,201" fill="url(#silver)" d="M231,176 Q231,173 234,173 L277,176 Q280,176 280,179 L281,230 Q281,235 276,233 L234,215 Q231,214 231,210 Z"/>
   <path fill="none" stroke="#FFFFFF" stroke-width="0.800" opacity="0.5" d="M231,176 Q231,173 234,173 L277,176 Q280,176 280,179 L281,230 Q281,235 276,233 L234,215 Q231,214 231,210 Z"/>
 
