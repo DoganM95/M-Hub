@@ -1,4 +1,4 @@
-# Madcatz-Hub
+# MC-Hub
 
 **Mouse9** is a Windows app for the Mad Catz M.O.U.S.9. It replaces the discontinued Mad Catz software: assign every button, build macros, and switch profiles with the app you are using.
 
