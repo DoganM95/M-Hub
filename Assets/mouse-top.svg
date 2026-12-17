@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 22 392 510">
+  <!-- M.O.U.S.9 from above. Elements with data-control can be picked in the app; data-pin is where its line ends. -->
+  <style>.e1{filter:drop-shadow(0 2px 3px #0007)}.e2{filter:drop-shadow(0 4px 6px #0009)}</style>
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#626262"/><stop offset="1" stop-color="#4A4A4A"/></linearGradient>
+    <linearGradient id="shell2" x1="0" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#535353"/><stop offset="1" stop-color="#3D3D3D"/></linearGradient>
+    <linearGradient id="palm" x1="0.2" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#5F5F5F"/><stop offset="1" stop-color="#3F3F3F"/></linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#404040"/><stop offset="1" stop-color="#515151"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#969696"/><stop offset="0.45" stop-color="#EAEAEA"/><stop offset="1" stop-color="#8F8F8F"/></linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#E2E2E2"/><stop offset="1" stop-color="#AFAFAF"/></linearGradient>
+    <linearGradient id="rubber" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#171717"/><stop offset="0.5" stop-color="#404040"/><stop offset="1" stop-color="#171717"/></linearGradient>
+  </defs>
+
+  <!-- battery cap, right rail, chassis -->
+  <path fill="url(#rubber)" d="M220,498 L227,514 Q230,521 238,521 L280,520 Q287,519 290,511 L296,496 Z"/>
+  <path fill="#313131" d="M236,508 L236,520 M246,508 L246,520 M256,508 L256,520 M266,508 L266,520 M276,508 L276,519" stroke="#515151" stroke-width="1.4"/>
+  <path class="e1" fill="url(#shell2)" d="M389,222 Q393,224 393,232 L397,306 Q397,320 394,331 L377,398 Q375,405 369,403 L362,398 L380,322 L378,240 Z"/>
+  <path fill="#222222" d="M122,214 L388,214 L384,300 L372,380 L200,470 L150,446 L118,380 L108,240 Z"/>
+  <path fill="url(#shell2)" d="M124,406 L136,410 L150,448 Q148,454 141,450 Z"/>
+
+  <!-- thumb panel -->
+  <path class="e2" fill="url(#side)" d="M106,197 L62,221 Q56,225 54,233 L28,336 Q24,354 33,367 L71,410 Q77,418 86,418.500 L122,422 Q129,422 129,414 L120,300 L112,236 Z"/>
+  <path fill="url(#silver)" d="M39,375 L102,379 L107,396 L125,419 Q124,422 120,421.800 L86,418.500 Q77,418 71,410 Z"/>
+  <path fill="#FFFFFF" opacity="0.07" d="M106,197 L62,221 Q56,225 54,233 L50,249 L108,216 Z"/>
+  <path class="e1" data-control="Forward" data-pin="114,284" fill="url(#silver)" d="M108,242 Q108,238 112,238 L118,238 Q121,238 121.500,242 L125,322 Q125,326 121,326 L110,326 Q106,326 106,322 Z"/>
+  <path class="e1" data-control="Back" data-pin="116,366" fill="url(#silver)" d="M106,334 Q106,330 110,330 L121,330 Q125,330 125.500,334 L133,396 Q133,402 127,402 L116,398 Q110,395 109,390 Z"/>
+
+  <!-- thumb wheel: a ribbed barrel with a metal band -->
+  <path fill="url(#metal)" d="M144,262 L174,270 L176,300 L146,300 Z" opacity="0.55"/>
+  <path fill="#111111" d="M150,370 L172,370 L170,398 Q160,406 152,398 Z"/>
+  <path class="e1" data-control="ThumbLeft" data-pin="161,308" fill="url(#rubber)" d="M141,299 Q141,295 146,295 L178,295 Q183,295 183,299 L183,320 L141,320 Z"/>
+  <path fill="url(#metal)" d="M139,320 L184,320 L184,342 L139,342 Z"/>
+  <path class="e1" data-control="ThumbRight" data-pin="161,357" fill="url(#rubber)" d="M140,342 L183,342 L183,365 Q183,371 177,371 L147,371 Q140,371 140,365 Z"/>
+  <path stroke="#0E0E0E" stroke-width="1.6" d="M148,297 V319 M156,297 V319 M164,297 V319 M172,297 V319 M148,344 V369 M156,344 V369 M164,344 V369 M172,344 V369"/>
+
+  <!-- middle deck -->
+  <path class="e2" fill="url(#shell2)" d="M133,229 L347,319 Q346,338 333,345 L214,371 Q204,373 204,364 L203,310 L218,297 L158,277 Q151,274 148,268 Z"/>
+  <path fill="#FFFFFF" opacity="0.12" d="M150,268 L222,294 L218,297 L158,277 Q152,274 150,268 Z"/>
+
+  <!-- palm rest in its frame -->
+  <path class="e2" fill="#242424" d="M368,304 Q373,302 376,307 L386,324 Q388,328 387,334 L372,402 Q352,454 327,486 Q321,494 308,497 L208,508 Q192,509 184,499 L146,439 Q140,428 150,419 L204,377 Q212,370 222,368 L330,347 Q343,344 349,333 Z"/>
+  <path fill="url(#palm)" d="M175,427 L226,388 Q231,385 238,383 L356,361 Q373,359 370,376 L366,392 Q346,444 320,479 Q315,486 305,487 L208,497 Q197,498 191,489 L168,454 Q160,438 175,427 Z"/>
+  <path fill="#FFFFFF" opacity="0.07" d="M226,388 Q231,385 238,383 L356,361 Q373,359 370,376 L369,381 L236,410 Z"/>
+  <path fill="#242424" d="M184,430 L258,430 Q268,430 268,440 Q268,450 258,450 L176,452 Q168,452 168,444 Q170,431 184,430 Z"/>
+  <path fill="#B6B6B6" d="M186,437 H240 V439 H186 Z M186,443 H222 V445 H186 Z" opacity="0.55"/>
+
+  <!-- facet beside the left click; its insert holds the power LED and is not a button -->
+  <path class="e1" fill="url(#shell2)" d="M109,57 Q111,48 121,47 L131,48 L131,227 L114,211 Q111,208 110,204 L92,152 Q90,145 91,138 Z"/>
+  <path fill="#171717" d="M123,78 Q124,75 127,75 L130,75 L130,166 Q127,167 125,163 L110,127 Q108,122 109,117 Z"/>
+  <path fill="#5AA9FF" d="M120.500,95 L123.500,96 L117.500,121 L114.500,120 Z"/>
+
+  <!-- wheel well -->
+  <path fill="#111111" d="M224,62 L284,62 L284,240 L224,222 Z"/>
+  <path fill="#3F3F3F" d="M226,42 Q252,42 277,48 L277,70 L226,67 Z"/>
+  <path data-control="WheelUp" data-pin="253,88" fill="url(#rubber)" d="M241,84 Q253,72 266,84 L266,106 L241,106 Z"/>
+  <path data-control="Middle" data-pin="253,122" fill="url(#rubber)" d="M241,106 L266,106 L266,139 L241,139 Z"/>
+  <path data-control="WheelDown" data-pin="253,156" fill="url(#rubber)" d="M241,139 L266,139 L266,161 Q253,173 241,161 Z"/>
+  <path stroke="#0E0E0E" stroke-width="1.800" d="M241,90 H266 M241,98 H266 M241,106 H266 M241,114 H266 M241,122 H266 M241,130 H266 M241,138 H266 M241,146 H266 M241,154 H266"/>
+  <path data-control="TiltLeft" data-pin="236,122" fill="url(#silver)" d="M240,84 L240,161 Q232,150 232,122 Q232,95 240,84 Z"/>
+  <path data-control="TiltRight" data-pin="271,122" fill="url(#silver)" d="M267,84 L267,161 Q275,150 275,122 Q275,95 267,84 Z"/>
+  <path class="e1" data-control="Centre" data-pin="256,201" fill="url(#silver)" d="M231,176 Q231,173 234,173 L277,176 Q280,176 280,179 L281,230 Q281,235 276,233 L234,215 Q231,214 231,210 Z"/>
+
+  <!-- main buttons -->
+  <path class="e2" data-control="Left" data-pin="178,195" fill="url(#shell)" d="M135,48 Q135,42 141,41 Q182,34 220,33.500 Q225,33.500 225,38 L225,78 L228,90 L228,260 Q228,267 222,264 L138,229 Q133,227 133,221 Z"/>
+  <path class="e2" data-control="Right" data-pin="335,80" fill="url(#shell)" d="M277,45 Q277,40 282,41 Q326,52 362,76 Q366,79 367,84 L388,192 Q391,210 385,225 L354,301 Q351,309 343,306 L235,264 Q231,262 231,258 L231,219 L277,238 Q282,240 282,235 Z"/>
+  <path fill="#FFFFFF" opacity="0.10" d="M135,48 Q135,42 141,41 Q182,34 220,33.500 Q225,33.500 225,38 L225,52 Q180,52 135,62 Z"/>
+  <path fill="#FFFFFF" opacity="0.10" d="M277,45 Q277,40 282,41 Q326,52 362,76 Q366,79 367,84 L370,98 Q326,66 278,58 Z"/>
+</svg>

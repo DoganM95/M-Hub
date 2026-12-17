@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using System.Xml.Linq;
+
+namespace Mouse9
+{
+    /// <summary>
+    /// Shows the SVG files in Assets as WPF shapes.
+    /// ponytail: reads only what those two files use (path, circle, linearGradient, classes e1/e2 as shadows). Use a real SVG library if the art ever needs more.
+    /// </summary>
+    class SvgArt
+    {
+        public readonly Canvas Canvas = new Canvas();
+        public readonly Dictionary<string, List<Shape>> Parts = new Dictionary<string, List<Shape>>();
+        public readonly Dictionary<string, Point> Pins = new Dictionary<string, Point>();
+        public readonly Rect Box;
+
+        static double N(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+
+        public SvgArt(string file)
+        {
+            XElement root; using (var s = Application.GetResourceStream(new Uri("Assets/" + file, UriKind.Relative)).Stream) root = XElement.Load(s);
+            var v = root.Attribute("viewBox").Value.Split(' ').Select(N).ToArray(); Box = new Rect(v[0], v[1], v[2], v[3]);
+            var gradients = root.Descendants().Where(e => e.Name.LocalName == "linearGradient").ToDictionary(e => "url(#" + e.Attribute("id").Value + ")", e => (Brush)new LinearGradientBrush(
+                new GradientStopCollection(e.Elements().Select(x => new GradientStop((Color)ColorConverter.ConvertFromString(x.Attribute("stop-color").Value), N(x.Attribute("offset").Value)))),
+                new Point(N(e.Attribute("x1").Value), N(e.Attribute("y1").Value)), new Point(N(e.Attribute("x2").Value), N(e.Attribute("y2").Value))));
+            Brush Paint(string p) => p == null ? null : gradients.TryGetValue(p, out var g) ? g : (Brush)new BrushConverter().ConvertFromString(p);
+
+            foreach (var e in root.Elements())
+            {
+                string A(string n) => e.Attribute(n)?.Value; Geometry shape;
+                if (e.Name.LocalName == "path") shape = Geometry.Parse("F1 " + A("d"));
+                else if (e.Name.LocalName == "circle") shape = new EllipseGeometry(new Point(N(A("cx")), N(A("cy"))), N(A("r")), N(A("r")));
+                else continue;
+                var p = new Path { Data = shape, Fill = Paint(A("fill")), Stroke = Paint(A("stroke")), StrokeThickness = N(A("stroke-width") ?? "1"), Opacity = N(A("opacity") ?? "1"), IsHitTestVisible = false };
+                if (A("class") is string c) p.Effect = new DropShadowEffect { Direction = 270, ShadowDepth = c == "e2" ? 4 : 2, BlurRadius = c == "e2" ? 12 : 6, Opacity = 0.5, Color = Colors.Black };
+                if (A("data-control") is string id)
+                {
+                    if (!Parts.TryGetValue(id, out var list)) Parts[id] = list = new List<Shape>(); list.Add(p); p.IsHitTestVisible = true;
+                    var xy = A("data-pin").Split(',').Select(N).ToArray(); Pins[id] = new Point(xy[0], xy[1]);
+                }
+                Canvas.Children.Add(p);
+            }
+        }
+    }
+}

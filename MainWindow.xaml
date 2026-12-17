@@ -1,0 +1,52 @@
+<Window x:Class="Mouse9.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Mouse9" Width="1280" Height="820" MinWidth="1080" MinHeight="680" WindowStartupLocation="CenterScreen" Icon="Mouse9.ico"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Height="56" Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,0">
+      <DockPanel LastChildFill="False">
+        <TextBlock Text="Mouse9" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,36,0"/>
+        <RadioButton x:Name="NavProfiles" Style="{StaticResource Tab}" GroupName="nav" Content="Buttons" Tag="PageProfiles" IsChecked="True" Checked="Nav"/>
+        <RadioButton Style="{StaticResource Tab}" GroupName="nav" Content="Macros" Tag="PageMacros" Checked="Nav"/>
+        <RadioButton Style="{StaticResource Tab}" GroupName="nav" Content="Backup and settings" Tag="PageSettings" Checked="Nav"/>
+        <RadioButton x:Name="NavCheck" Style="{StaticResource Tab}" GroupName="nav" Content="Button check" Tag="PageCheck" Checked="Nav"/>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource Muted}" VerticalAlignment="Center"/>
+          <TextBlock x:Name="StatusText" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,28,0"/>
+          <CheckBox x:Name="AutoSwitch" Content="Switch with active app" VerticalAlignment="Center" Checked="AutoSwitchChanged" Unchecked="AutoSwitchChanged"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid>
+      <Grid x:Name="PageProfiles">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/><ColumnDefinition Width="350"/></Grid.ColumnDefinitions>
+        <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="10,14"><DockPanel>
+          <Button DockPanel.Dock="Bottom" Content="New profile" Click="NewProfile" Margin="0,10,0,0"/>
+          <ListBox x:Name="ProfileList" SelectionChanged="ProfilePicked"/></DockPanel></Border>
+        <DockPanel Grid.Column="1" Margin="24,18,24,20">
+          <DockPanel DockPanel.Dock="Top" LastChildFill="False">
+            <TextBlock x:Name="ProfileTitle" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="330" TextTrimming="CharacterEllipsis"/>
+            <Button x:Name="ProfileSettings" Style="{StaticResource Quiet}" Content="Profile settings" Margin="12,2,0,0" Click="ShowProfileSettings"/>
+            <Border DockPanel.Dock="Right" Background="{StaticResource Panel}" CornerRadius="7" Padding="3"><StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="LayerNormal" Style="{StaticResource Segment}" GroupName="layer" Content="Normal" IsChecked="True" Checked="LayerPicked"/>
+              <RadioButton x:Name="LayerShift" Style="{StaticResource Segment}" GroupName="layer" Content="Shift layer" Checked="LayerPicked"/></StackPanel></Border>
+          </DockPanel>
+          <Border DockPanel.Dock="Bottom" HorizontalAlignment="Center" Background="{StaticResource Panel}" CornerRadius="7" Padding="3"><StackPanel Orientation="Horizontal">
+            <RadioButton x:Name="ViewTop" Style="{StaticResource Segment}" GroupName="view" Content="Top" IsChecked="True" Checked="ViewPicked"/>
+            <RadioButton x:Name="ViewSide" Style="{StaticResource Segment}" GroupName="view" Content="Side" Checked="ViewPicked"/></StackPanel></Border>
+          <Viewbox Margin="0,14,0,14" MaxHeight="900"><Canvas x:Name="Stage" Width="760" Height="520"/></Viewbox>
+        </DockPanel>
+        <Border Grid.Column="2" Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,18,14,20"><StackPanel x:Name="Editor" Margin="0,0,6,0"/></ScrollViewer></Border>
+      </Grid>
+      <Grid x:Name="PageMacros" Visibility="Collapsed">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="270"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border Background="{StaticResource Bg}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="10,14"><DockPanel>
+          <Button DockPanel.Dock="Bottom" Content="New macro" Click="NewMacro" Margin="0,10,0,0"/>
+          <ListBox x:Name="MacroList" SelectionChanged="MacroPicked"/></DockPanel></Border>
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="MacroEditor" Margin="32,24" MaxWidth="760" HorizontalAlignment="Left" Width="700"/></ScrollViewer>
+      </Grid>
+      <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SettingsPanel" Margin="40,28" Width="680" HorizontalAlignment="Left"/></ScrollViewer>
+      <ScrollViewer x:Name="PageCheck" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="CheckPanel" Margin="40,28" Width="680" HorizontalAlignment="Left"/></ScrollViewer>
+      <Border x:Name="Toast" Visibility="Collapsed" Background="{StaticResource Hover}" CornerRadius="8" Padding="18,11" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,24" MaxWidth="720"><TextBlock x:Name="ToastText" TextWrapping="Wrap"/></Border>
+    </Grid>
+  </DockPanel>
+</Window>

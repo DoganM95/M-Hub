@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Threading;
+
+namespace Mouse9
+{
+    /// <summary>Mouse9.exe --selftest report.txt --data tempfolder [--old folder]. Uses the real hooks; everything the app sends is recorded and held back, so nothing reaches other apps.</summary>
+    static class SelfTest
+    {
+        static readonly List<(string what, long at)> seen = new List<(string, long)>(); static readonly Stopwatch clock = Stopwatch.StartNew();
+        static readonly List<string> log = new List<string>(); static int failed; static Native.HookProc kp, mp;
+
+        static void Check(string name, bool ok, string detail = "") { log.Add((ok ? "ok    " : "FAIL  ") + name + (ok || detail == "" ? "" : "  -> " + detail)); if (!ok) failed++; }
+        static string Take(int wait = 200) { Thread.Sleep(wait); lock (seen) { var s = string.Join(" ", seen.Select(x => x.what)); seen.Clear(); return s; } }
+        static void Expect(string name, string want, int wait = 200) { var got = Take(wait); Check(name, got == want, "wanted [" + want + "] got [" + got + "]"); }
+
+        static void Observe()
+        {
+            var ready = new ManualResetEventSlim();
+            var t = new Thread(() =>
+            {
+                kp = (c, w, l) => { var k = Marshal.PtrToStructure<Native.KBDLL>(l); if (c == 0 && k.extra == Native.Tag) { lock (seen) seen.Add(((((int)w & 1) == 0 ? "+" : "-") + (k.vk == 0xE7 ? "'" + (char)k.scan : k.vk.ToString("X")), clock.ElapsedMilliseconds)); return new IntPtr(1); } return Native.CallNextHookEx(IntPtr.Zero, c, w, l); };
+                mp = (c, w, l) => { if ((int)w == 0x200) return Native.CallNextHookEx(IntPtr.Zero, c, w, l); var m = Marshal.PtrToStructure<Native.MSLL>(l); if (c == 0 && m.extra == Native.Tag) { lock (seen) seen.Add(("m" + ((int)w).ToString("X") + (m.data == 0 ? "" : ":" + (m.data >> 16)), clock.ElapsedMilliseconds)); return new IntPtr(1); } return Native.CallNextHookEx(IntPtr.Zero, c, w, l); };
+                Native.SetWindowsHookEx(13, kp, Native.GetModuleHandle(null), 0); Native.SetWindowsHookEx(14, mp, Native.GetModuleHandle(null), 0); ready.Set(); Dispatcher.Run();
+            }) { IsBackground = true }; t.SetApartmentState(ApartmentState.STA); t.Start(); ready.Wait();
+        }
+        static void Mouse(uint flags, int data, IntPtr from) => Native.SendInput(1, new[] { new Native.INPUT { type = 0, u = new Native.UNION { m = new Native.MOUSEINPUT { flags = flags, data = data, extra = from } } } }, Marshal.SizeOf(typeof(Native.INPUT)));
+        static void Back(bool down, IntPtr from) => Mouse(down ? 0x80u : 0x100u, 1, from);
+        static Step S(StepType t, int c) => new Step { Type = t, Code = c };
+        static List<Step> TapKey(int vk) => new List<Step> { S(StepType.KeyDown, vk), S(StepType.KeyUp, vk) };
+
+        public static int Run(string report, string old)
+        {
+            try { Files(); if (old != null) Old(old); Live(); } catch (Exception e) { Check("no crash", false, e.ToString()); }
+            log.Add(failed == 0 ? "ALL PASSED" : failed + " FAILED"); File.WriteAllLines(report, log); return failed;
+        }
+
+        static void Files()
+        {
+            if (Directory.Exists(Store.Dir) && Directory.EnumerateFileSystemEntries(Store.Dir).Any()) throw new InvalidOperationException("--data must point to an empty folder");
+            var c = Store.Load(out var p); Check("first start makes one profile", p == null && c.Profiles.Count == 1);
+            c.Profiles[0].Name = "Grüße"; c.Profiles[0].Buttons["Back"] = new Binding { Kind = Kind.Keys, Keys = { 0xA2, 0x7C } }; Store.Save(c); c.Profiles[0].Name = "two"; Store.Save(c);
+            Check("settings survive a restart", Store.Load(out p).Profiles[0].Name == "two" && Store.Load(out p).Profiles[0].Buttons["Back"].Keys[1] == 0x7C);
+            File.WriteAllText(Path.Combine(Store.Dir, "config.json"), "{ broken"); c = Store.Load(out p); Check("damaged file falls back to the previous save", c.Profiles[0].Name == "Grüße" && p != null && Directory.GetFiles(Store.Dir, "*.damaged-*").Length == 1, p);
+            Check("nonsense values are cleaned", Store.FromJson("{\"Profiles\":[{\"Name\":null,\"PointerSpeed\":99,\"Buttons\":{\"Back\":null,\"Nope\":{\"Kind\":2}}},null],\"Macros\":null}").Profiles.Single() is Profile q && q.PointerSpeed == 20 && q.Buttons.Count == 0);
+            c.BackupFolder = Path.Combine(Store.Dir, "cloud"); var b1 = Store.Backup(c); Check("backup is written", File.Exists(b1)); Check("unchanged setup is not backed up twice", Store.Backup(c) == null);
+            File.WriteAllText(Path.Combine(c.BackupFolder, "mine.json"), "x"); var mark = "mouse9-" + Environment.MachineName + "-"; File.WriteAllText(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json"), "x");
+            for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(c.BackupFolder, $"{mark}20200101-{i:000000}.json"), "x"); c.Profiles[0].Name = "three"; Thread.Sleep(1100); var b2 = Store.Backup(c);
+            Check("only the last 30 of this PC are kept", Directory.GetFiles(c.BackupFolder, mark + "*").Length == Store.KeepBackups && File.Exists(b2)); Check("other files and other PCs are never pruned", File.Exists(Path.Combine(c.BackupFolder, "mine.json")) && File.Exists(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json")));
+            Check("backup restores", Store.FromJson(File.ReadAllText(b2)).Profiles[0].Name == "three");
+        }
+
+        static void Old(string folder)
+        {
+            var c = new Config().Normalise(); var (added, notes) = OldProfiles.Import(folder, c); log.Add($"      imported {added}, macros {c.Macros.Count}; " + string.Join("; ", notes));
+            Check("old profiles import", added > 0); Check("every macro reference resolves", c.Profiles.SelectMany(p => p.Buttons.Values).Where(b => b.Kind == Kind.Macro).All(b => c.FindMacro(b.Value) != null));
+            Check("importing again adds nothing", OldProfiles.Import(folder, c).added == 0); Check("no app belongs to two profiles", c.Profiles.SelectMany(p => p.Apps).GroupBy(a => a.ToLower()).All(g => g.Count() == 1));
+            foreach (var p in c.Profiles) log.Add("      " + p.Name + " [" + string.Join(",", p.Apps) + "] " + string.Join("; ", p.Buttons.Select(b => b.Key + "=" + b.Value.Label + "(" + (b.Value.Kind == Kind.Keys ? KeyNames.Chord(b.Value.Keys) : b.Value.Kind == Kind.Macro ? "macro " + c.FindMacro(b.Value.Value)?.Press.Count : b.Value.Kind + " " + b.Value.Value) + ")")));
+        }
+
+        static void Live()
+        {
+            const int F13 = 0x7C, F14 = 0x7D, F15 = 0x7E; IntPtr ours = Input.TestOurs, other = Input.TestOther;
+            var once = new Macro { Press = { S(StepType.KeyDown, F13), S(StepType.Delay, 100), S(StepType.KeyUp, F13) } }; var rep = new Macro { Mode = MacroMode.WhileHeld, RepeatDelay = 30, Press = TapKey(F13) }; var tog = new Macro { Mode = MacroMode.Toggle, RepeatDelay = 30, Press = TapKey(F14) };
+            var seq = new Macro { Mode = MacroMode.Sequence, RepeatDelay = 2000, Press = TapKey(F13), Hold = TapKey(F14), Release = TapKey(F15) }; var stuck = new Macro { Mode = MacroMode.Toggle, Press = { S(StepType.KeyDown, 0xA2), S(StepType.Delay, 5000) } };
+            var a = new Profile { Name = "A" }; var b = new Profile { Name = "B", Apps = { "game.exe" }, Buttons = { ["Back"] = new Binding { Kind = Kind.Keys, Keys = { F15 } } } }; var empty = new Profile { Name = "Empty", Apps = { "empty.exe" } };
+            var c = new Config { Profiles = { a, b, empty }, Macros = { once, rep, tog, seq, stuck } }.Normalise();
+            using var e = new Engine(c); using var input = new Input(e, true); Thread.Sleep(150); Check("no hook while nothing is remapped", !input.HookActive);
+            Observe();
+            void Bind(Binding x, string on = "Back") { a.Buttons.Clear(); a.Buttons[on] = x; e.Load(c); Thread.Sleep(80); Take(0); }
+            Binding Mac(Macro m) => new Binding { Kind = Kind.Macro, Value = m.Id };
+
+            Bind(new Binding { Kind = Kind.Keys, Keys = { 0xA2, F13 } }); Check("hook is active once something is remapped", input.HookActive);
+            Back(true, ours); Expect("shortcut goes down in order", "+A2 +7C"); Back(false, ours); Expect("and comes up in reverse", "-7C -A2");
+            Back(true, other); Back(false, other); Expect("another mouse keeps its normal Back button", "m20B:1 m20C:1");
+            Back(true, ours); Take(); Back(true, other); Back(false, other); Back(false, ours); var mixed = Take(300); Check("shortcut is released even when mice overlap", mixed == "m20B:1 m20C:1 -7C -A2", mixed);
+            Bind(new Binding { Kind = Kind.Text, Value = "é😀" }); Back(true, ours); Back(false, ours); var typed = Take(); Check("text types any character", typed.StartsWith("+'é -'é") && typed.Split(' ').Length == 6, typed);
+            Bind(new Binding { Kind = Kind.Disabled }); Back(true, ours); Back(false, ours); Expect("a disabled button does nothing", "");
+            Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "WheelUp"); Mouse(0x800, 120, ours); Expect("wheel notch runs its action", "+7C -7C"); Mouse(0x800, 120, other); Expect("other mouse still scrolls", "m20A:120");
+
+            Bind(Mac(once)); Back(true, ours); Back(false, ours); Thread.Sleep(300); long gap; lock (seen) gap = seen.Count == 2 ? seen[1].at - seen[0].at : -1; Check("macro pause is accurate", gap >= 95 && gap <= 130, gap + " ms"); Take(0);
+            Bind(Mac(rep)); Back(true, ours); Thread.Sleep(400); Back(false, ours); var r = Take(150).Split(' ').Length; Check("repeat while held repeats", r >= 12, r + " events"); Expect("and stops on release", "");
+            Bind(Mac(tog)); Back(true, ours); Back(false, ours); Check("toggle keeps running after release", Take(300).Split(' ').Length >= 8); Back(true, ours); Back(false, ours); Take(100); Expect("second press stops it", "");
+            Bind(Mac(seq)); Back(true, ours); Expect("sequence: press, then hold", "+7C -7C +7D -7D"); Back(false, ours); Expect("sequence: release", "+7E -7E");
+            Bind(Mac(stuck)); Back(true, ours); Back(false, ours); Expect("macro holds Ctrl", "+A2"); e.StopMacros(); Expect("stopping a macro lets go of Ctrl", "-A2");
+
+            a.Buttons.Clear(); a.Shift.Clear(); a.Buttons["Wing"] = new Binding { Kind = Kind.Shift }; a.Buttons["Back"] = new Binding { Kind = Kind.Keys, Keys = { F13 } }; a.Shift["Back"] = new Binding { Kind = Kind.Keys, Keys = { F14 } }; e.Load(c); Take(100);
+            e.Down("Wing"); Thread.Sleep(30); Back(true, ours); Take(60); e.Up("Wing"); Back(false, ours); Expect("shift layer releases the key it pressed", "-7D"); e.Down("Wing"); Thread.Sleep(30); Back(true, ours); Back(false, ours); Expect("shift layer is used while held", "+7D -7D"); e.Up("Wing"); Back(true, ours); Back(false, ours); Expect("normal layer is back afterwards", "+7C -7C"); a.Shift.Clear();
+
+            Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }); Back(true, ours); Take(60); e.AppActivated("GAME.EXE"); Check("active app switches the profile", e.Current.Name == "B"); Back(false, ours); Expect("key pressed before the switch is still released", "-7C"); Back(true, ours); Back(false, ours); Expect("new profile applies", "+7E -7E");
+            e.AppActivated("unknown.exe"); Check("other apps use the default profile", e.Current.Name == "A"); e.AppActivated("empty.exe"); Thread.Sleep(80); Check("hook is gone in a profile without changes", !input.HookActive); c.AutoSwitch = false; e.Load(c); e.AppActivated("game.exe"); Check("switching can be turned off", e.Current.Name == "Empty"); c.AutoSwitch = true; e.Load(c); e.AppActivated("x.exe");
+
+            Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Left"); Check("left click can't be lost", e.Resolve("Left").Kind == Kind.Default); a.Buttons["Wing"] = new Binding { Kind = Kind.Mouse, Value = "1" }; e.Load(c); Check("left click can move to another button", e.Resolve("Left").Kind == Kind.Keys);
+            Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Centre"); e.Tap("Centre"); Expect("buttons 6 to 12 work once a signal arrives", "+7C -7C"); e.Paused = true; e.Tap("Centre"); Expect("pausing stops everything", ""); e.Paused = false;
+            string fg = null; input.AppActivated += x => fg = x; input.CheckForeground(); Thread.Sleep(200); log.Add("      foreground app: " + (fg == null ? "none" : Path.GetFileName(fg)));
+            var st = Native.MouseStatus(); log.Add($"      mouse connected={st.connected} battery={st.battery} vendor channel={(Native.VendorChannelPath() != null)}");
+            Take(0);
+        }
+    }
+}

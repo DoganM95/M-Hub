@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Mouse9
+{
+    static class Native
+    {
+        public static readonly IntPtr Tag = new IntPtr(0x4D3930);       // marks input this app sends, so it never reacts to itself
+        public delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
+        public delegate void WinEventProc(IntPtr h, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
+        public delegate bool EnumProc(IntPtr h, IntPtr l);
+
+        [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx, dy, data; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Explicit)] public struct UNION { [FieldOffset(0)] public MOUSEINPUT m; [FieldOffset(0)] public KEYBDINPUT k; }
+        [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public UNION u; }
+        [StructLayout(LayoutKind.Sequential)] public struct MSLL { public int x, y; public int data; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Sequential)] public struct KBDLL { public int vk, scan, flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Sequential)] public struct RID { public ushort page, usage; public uint flags; public IntPtr hwnd; }
+        [StructLayout(LayoutKind.Sequential)] public struct RAWHEADER { public uint type, size; public IntPtr device, w; }
+        [StructLayout(LayoutKind.Sequential)] public struct RAWMOUSE { public ushort flags, pad, buttons; public short data; public uint raw; public int x, y; public uint extra; }
+        [StructLayout(LayoutKind.Sequential)] public struct DEVINFO { public int size; public Guid cls; public int inst; public IntPtr r; }
+        [StructLayout(LayoutKind.Sequential)] public struct DEVIF { public int size; public Guid cls; public int flags; public IntPtr r; }
+        [StructLayout(LayoutKind.Sequential)] public struct PROPKEY { public Guid fmt; public int pid; public PROPKEY(string g, int p) { fmt = new Guid(g); pid = p; } }
+
+        [DllImport("user32", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
+        [DllImport("user32")] public static extern uint MapVirtualKey(uint code, uint type);
+        [DllImport("user32", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int id, HookProc p, IntPtr mod, uint thread);
+        [DllImport("user32")] public static extern bool UnhookWindowsHookEx(IntPtr h);
+        [DllImport("user32")] public static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string n);
+        [DllImport("user32", SetLastError = true)] public static extern bool RegisterRawInputDevices(RID[] r, uint n, int size);
+        [DllImport("user32")] public static extern int GetRawInputData(IntPtr h, uint cmd, IntPtr data, ref int size, int header);
+        [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetRawInputDeviceInfo(IntPtr h, uint cmd, StringBuilder s, ref int size);
+        [DllImport("user32")] public static extern IntPtr SetWinEventHook(uint a, uint b, IntPtr mod, WinEventProc p, uint pid, uint tid, uint flags);
+        [DllImport("user32")] public static extern bool UnhookWinEvent(IntPtr h);
+        [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+        [DllImport("user32")] public static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
+        [DllImport("user32", SetLastError = true)] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr p, uint f);
+        [DllImport("kernel32")] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref int n);
+        [DllImport("kernel32")] public static extern bool CloseHandle(IntPtr h);
+        [DllImport("winmm")] public static extern uint timeBeginPeriod(uint ms);
+        [DllImport("hid")] public static extern void HidD_GetHidGuid(out Guid g);
+        [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern IntPtr SetupDiGetClassDevs(IntPtr g, string en, IntPtr h, uint f);
+        [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern IntPtr SetupDiGetClassDevs(ref Guid g, string en, IntPtr h, uint f);
+        [DllImport("setupapi")] public static extern bool SetupDiEnumDeviceInfo(IntPtr s, int i, ref DEVINFO d);
+        [DllImport("setupapi")] public static extern bool SetupDiEnumDeviceInterfaces(IntPtr s, IntPtr d, ref Guid g, int i, ref DEVIF o);
+        [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr s, ref DEVIF d, IntPtr buf, int size, IntPtr need, IntPtr info);
+        [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern bool SetupDiGetDeviceProperty(IntPtr s, ref DEVINFO d, ref PROPKEY k, out int type, byte[] buf, int size, out int need, int flags);
+        [DllImport("setupapi")] public static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string p, uint a, uint share, IntPtr sec, uint disp, uint f, IntPtr t);
+
+        // ---- sending input ----
+        static readonly HashSet<int> Extended = new HashSet<int> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5 };
+        static bool IsExtended(int vk) => Extended.Contains(vk) || (vk >= 0xA6 && vk <= 0xB7);
+        static void Send(params INPUT[] i) => SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(INPUT)));
+        static INPUT K(int vk, int scan, uint f) => new INPUT { type = 1, u = new UNION { k = new KEYBDINPUT { vk = (ushort)vk, scan = (ushort)scan, flags = f, extra = Tag } } };
+        static INPUT M(uint f, int data) => new INPUT { type = 0, u = new UNION { m = new MOUSEINPUT { flags = f, data = data, extra = Tag } } };
+
+        // Scan codes go along with virtual keys because many games only read scan codes.
+        public static void Key(int vk, bool down) => Send(K(vk, (int)MapVirtualKey((uint)vk, 0), (IsExtended(vk) ? 1u : 0u) | (down ? 0u : 2u)));
+        public static void Button(int b, bool down)
+        {
+            switch (b)
+            {
+                case 1: Send(M(down ? 2u : 4u, 0)); break;
+                case 2: Send(M(down ? 8u : 0x10u, 0)); break;
+                case 3: Send(M(down ? 0x20u : 0x40u, 0)); break;
+                case 4: case 5: Send(M(down ? 0x80u : 0x100u, b - 3)); break;
+            }
+        }
+        public static void Wheel(int delta, bool horizontal) => Send(M(horizontal ? 0x1000u : 0x800u, delta));
+        public static void Type(string s)
+        {
+            foreach (char c in s.Replace("\r\n", "\n"))
+                if (c == '\n') { Key(0x0D, true); Key(0x0D, false); } else Send(K(0, c, 4), K(0, c, 6));
+        }
+
+        // ---- pointer speed ----
+        static int lastSpeed;
+        public static int WindowsPointerSpeed => int.TryParse(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Mouse", "MouseSensitivity", "10") as string, out var v) ? Math.Max(1, Math.Min(20, v)) : 10;
+        // Not written to the user's profile, so Windows' own setting always comes back at the next sign-in.
+        public static void SetPointerSpeed(int v)
+        {
+            if (v == lastSpeed || (lastSpeed == 0 && v == WindowsPointerSpeed)) return;
+            lastSpeed = v; SystemParametersInfo(0x71, 0, new IntPtr(v), 0);
+        }
+
+        // ---- foreground app ----
+        public static string ProcessPath(IntPtr hwnd)
+        {
+            GetWindowThreadProcessId(hwnd, out int pid); var path = PathOf(pid);
+            if (path != null && path.EndsWith("\\ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) // Store apps live in a child window
+                EnumChildWindows(hwnd, (h, _) => { GetWindowThreadProcessId(h, out int c); if (c != pid && PathOf(c) is string p) { path = p; return false; } return true; }, IntPtr.Zero);
+            return path;
+        }
+        static string PathOf(int pid)
+        {
+            var h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return null;
+            try { var s = new StringBuilder(1024); int n = s.Capacity; return QueryFullProcessImageName(h, 0, s, ref n) ? s.ToString() : null; } finally { CloseHandle(h); }
+        }
+
+        // ---- device lookup ----
+        public static string VendorChannelPath()
+        {
+            HidD_GetHidGuid(out var g); var set = SetupDiGetClassDevs(ref g, null, IntPtr.Zero, 0x12); var buf = Marshal.AllocHGlobal(2048);
+            try
+            {
+                for (int i = 0; ; i++)
+                {
+                    var d = new DEVIF { size = Marshal.SizeOf(typeof(DEVIF)) };
+                    if (!SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref g, i, ref d)) return null;
+                    Marshal.WriteInt32(buf, IntPtr.Size == 8 ? 8 : 6);
+                    if (!SetupDiGetDeviceInterfaceDetail(set, ref d, buf, 2048, IntPtr.Zero, IntPtr.Zero)) continue;
+                    var p = Marshal.PtrToStringUni(buf + 4);
+                    if (Input.IsOurs(p) && p.IndexOf("col02", StringComparison.OrdinalIgnoreCase) > 0) return p;
+                }
+            }
+            finally { Marshal.FreeHGlobal(buf); SetupDiDestroyDeviceInfoList(set); }
+        }
+
+        static PROPKEY Friendly = new PROPKEY("a45c254e-df1c-4efd-8020-67d146a850e0", 14), Battery = new PROPKEY("104EA319-6EE2-4701-BD47-8DDBF425BBE5", 2), Connected = new PROPKEY("83DA6326-97A6-4088-9453-A1923F573B29", 15);
+        /// <summary>Connection and battery as Windows reports them. Battery is -1 when unknown.</summary>
+        public static (bool connected, int battery) MouseStatus()
+        {
+            var set = SetupDiGetClassDevs(IntPtr.Zero, "BTHLE", IntPtr.Zero, 6); var b = new byte[512];
+            try
+            {
+                var d = new DEVINFO { size = Marshal.SizeOf(typeof(DEVINFO)) };
+                for (int i = 0; SetupDiEnumDeviceInfo(set, i, ref d); i++)
+                {
+                    if (!SetupDiGetDeviceProperty(set, ref d, ref Friendly, out _, b, b.Length, out int n, 0) || !Encoding.Unicode.GetString(b, 0, n).Contains("M.O.U.S")) continue;
+                    bool on = SetupDiGetDeviceProperty(set, ref d, ref Connected, out _, b, b.Length, out _, 0) && b[0] != 0;
+                    int bat = SetupDiGetDeviceProperty(set, ref d, ref Battery, out _, b, b.Length, out _, 0) ? b[0] : -1;
+                    return (on, bat);
+                }
+                return (VendorChannelPath() != null, -1);
+            }
+            finally { SetupDiDestroyDeviceInfoList(set); }
+        }
+    }
+}

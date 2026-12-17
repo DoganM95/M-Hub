@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 36 524 212">
+  <!-- M.O.U.S.9 from the thumb side, nose to the left. Same rules as mouse-top.svg. -->
+  <style>.e1{filter:drop-shadow(0 2px 3px #0007)}.e2{filter:drop-shadow(0 4px 6px #0009)}</style>
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="#6F6F6F"/><stop offset="1" stop-color="#4E4E4E"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0.15" y2="1"><stop offset="0" stop-color="#5F5F5F"/><stop offset="0.7" stop-color="#484848"/><stop offset="1" stop-color="#3B3B3B"/></linearGradient>
+    <linearGradient id="flank" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#3C3C3C"/><stop offset="1" stop-color="#272727"/></linearGradient>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CACACA"/><stop offset="1" stop-color="#888888"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#969696"/><stop offset="0.35" stop-color="#EAEAEA"/><stop offset="1" stop-color="#878787"/></linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="#E2E2E2"/><stop offset="1" stop-color="#AFAFAF"/></linearGradient>
+    <linearGradient id="rubber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1D1D1D"/><stop offset="0.35" stop-color="#494949"/><stop offset="1" stop-color="#171717"/></linearGradient>
+  </defs>
+
+  <!-- base plate -->
+  <path class="e2" fill="url(#base)" d="M24,226 Q21,226 22,221 L25,207 L34,196 Q36,194 40,193 L160,168 L214,228 Z"/>
+  <path fill="#1D1D1D" d="M150,226 L446,222 L449,233 Q360,242 290,239 Q220,236 150,226 Z"/>
+  <path fill="url(#base)" d="M440,200 L478,204 L492,212 Q493,216 488,221 L440,222 Z"/>
+
+  <!-- battery barrel and cap -->
+  <path fill="url(#rubber)" d="M448,134 H490 V200 H448 Z"/>
+  <path stroke="#0E0E0E" stroke-width="1.6" d="M460,140 V199 M466,140 V199 M472,140 V199 M478,140 V199"/>
+  <path class="e1" fill="url(#shell)" d="M486,134 L512,130 Q524,136 526,152 L526,176 Q523,194 512,200 Q508,203 502,203 L486,202 Z"/>
+  <path stroke="#3F3F3F" stroke-width="1.4" d="M506,150 H526 M506,160 H526 M506,170 H526 M506,180 H525"/>
+
+  <!-- chassis seen behind the thumb panel -->
+  <path fill="#1D1D1D" d="M222,92 L300,64 L384,78 L470,110 L470,150 L430,170 L230,170 Z"/>
+
+  <!-- scroll wheel peeking over the nose -->
+  <path fill="#171717" d="M64,130 Q84,99 124,93 L124,104 Z"/>
+
+  <!-- left click: flank, then the button on top -->
+  <path class="e1" fill="url(#flank)" d="M44,151 L144,92 Q150,89 158,90 L222,102 Q228,104 227,110 L223,138 Q222,141 219,142 L150,162 L63,192 Q58,194 55,190 L36,169 Z"/>
+  <!-- power LED, not a button -->
+  <path fill="#171717" d="M152,98 Q154,96 158,97 L212,108 Q217,109 215,113 L211,121 Q209,125 204,124 L160,110 Q156,109 154,105 Z"/>
+  <path fill="#5AA9FF" d="M166,103 L200,110 L198,115 L169,107.500 Z"/>
+  <path fill="url(#shell)" d="M190,87 L228,75 L280,62 Q306,54 330,54 Q354,56 368,66 Q378,74 381,85 L306,72 Q301,71 298,75 L281,89 Q279,91 275,92 L234,99 Z"/>
+  <path fill="#FFFFFF" opacity="0.13" d="M228,75 L280,62 Q306,54 330,54 Q348,55 360,61 Q320,58 284,69 L236,84 Z"/>
+  <path class="e1" data-control="Left" data-pin="112,104" fill="url(#shell)" d="M21,150 Q21,146 25,144 L66,126 L132,89 Q142,83 158,83.500 L220,91 Q229,93 231,99 L230,104 Q229,107 224,106 L160,92.500 Q150,90 143,94 L47,150 L36,165 Q34,168 30,167 L26,164 Z"/>
+
+  <!-- thumb wheel -->
+  <path fill="url(#metal)" d="M276,92 L302,86 V112 L276,110 Z" opacity="0.6"/>
+  <path class="e1" data-control="ThumbLeft" data-pin="318,90" fill="url(#rubber)" d="M304,83 Q304,79 308,79 H331 V115 H304 Z"/>
+  <path fill="url(#metal)" d="M331,78 H351 V115 H331 Z"/>
+  <path class="e1" data-control="ThumbRight" data-pin="366,90" fill="url(#rubber)" d="M351,79 H374 Q380,79 380,85 V108 Q380,114 374,115 H351 Z"/>
+  <path stroke="#0E0E0E" stroke-width="1.6" d="M306,87 H330 M306,94 H330 M306,101 H330 M306,108 H330 M352,87 H379 M352,94 H379 M352,101 H379 M352,108 H379"/>
+
+  <!-- palm rest -->
+  <path class="e1" fill="#242424" d="M345,56 Q356,47 374,47 L446,88 L506,102 Q511,103 513,107 L518,117 Q519,120 518.500,124 L515,143 Q514,148 508,147 L466,147 L470,114 L436,111 Q404,108 388,84 Q374,62 345,56 Z"/>
+  <path fill="url(#shell)" d="M374,47 Q412,47 440,60 L474,78 Q497,91 508,103 L466,94 Q452,91 444,84 Q410,58 374,47 Z"/>
+  <path fill="#242424" d="M430,56 L447,63.500 L468,94.500 Q456,92 450,88 Z"/>
+
+  <!-- thumb panel -->
+  <path class="e2" fill="url(#panel)" d="M147,166 Q143,161 150,159 L238,135 Q242,134 245,137 L256,146 L300,134 Q310,130 322,130 L426,128 L430,114 Q431,110 436,110 L465,109 Q473,109 471,117 L449,205 L449,223 Q448,230 440,230.500 Q360,236 300,234 L214,231 Q201,230 194,221 Z"/>
+  <path fill="#FFFFFF" opacity="0.08" d="M147,166 Q143,161 150,159 L238,135 Q242,134 245,137 L251,142 L160,170 L152,173 Z"/>
+  <path fill="#171717" opacity="0.28" d="M186,212 Q300,220 402,214 L402,232 Q350,235 300,234 L214,231 Q201,230 194,221 Z"/>
+  <path fill="url(#silver)" d="M433,121 Q434,118 437,118 L460,117 Q464,117 463,121 L441,203 L441,224 Q441,227 437,227.500 L405,230 Q402,230 402,227 L403,201 Z"/>
+  <path class="e1" data-control="Forward" data-pin="294,126" fill="url(#silver)" d="M249,136 Q246,134 250,132.500 L316,116 Q326,113 335,114 Q338,114 338.500,117 L339,125 Q339,128 336,128 L318,128.500 Q306,129 297,132 L262,142 Q258,143 255,141 Z"/>
+  <path class="e1" data-control="Back" data-pin="384,121" fill="url(#silver)" d="M343,117 Q343,114 346,114 L421,112 Q426,112 425,115 L422,124 Q421,127 417,127 Q396,128.500 372,128.500 L346,128 Q343,128 343,125 Z"/>
+  <path fill="#B6B6B6" opacity="0.7" d="M328,145 L336,140 V150 Z M360,145 L352,140 V150 Z"/>
+  <circle class="e1" cx="239" cy="177" r="27" fill="#171717"/>
+  <circle data-control="Precision" data-pin="239,177" cx="239" cy="177" r="20.500" fill="url(#rubber)" stroke="#FF6A3D" stroke-width="2.600"/>
+  <!-- hex screw that moves the thumb panel, not a button -->
+  <circle cx="301" cy="173" r="13.500" fill="#171717"/>
+  <circle cx="301" cy="173" r="9" fill="#313131"/>
+  <path fill="#0E0E0E" d="M301,167.500 L305.800,170.200 V175.800 L301,178.500 L296.200,175.800 V170.200 Z"/>
+</svg>

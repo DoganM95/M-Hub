@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using static Mouse9.Native;
+
+namespace Mouse9
+{
+    /// <summary>
+    /// Listens to the M.O.U.S.9. A low-level hook can block a click but cannot tell which mouse made it; raw input knows the mouse but cannot block.
+    /// So a remapped click is held back by the hook, matched with its raw input report, then either runs its action (this mouse) or is passed on (any other mouse).
+    /// Signals: b1..b32 buttons, w+/w- wheel, hw+/hw- sideways, v{byte}.{bit} on the mouse's own vendor channel.
+    /// </summary>
+    public class Input : IDisposable
+    {
+        static readonly Regex Vid = new Regex(@"vid(&0[12]|_)0738", RegexOptions.IgnoreCase); // Bluetooth and USB spelling of the Mad Catz vendor id
+        public static bool IsOurs(string device) => Vid.IsMatch(device);
+        const int GiveUpMs = 80;
+
+        class Event { public string Signal; public bool Down; public int Delta; public long At; public bool Ours; }
+        readonly Engine engine; readonly bool test; Dispatcher disp; HwndSource window; DispatcherTimer timer;
+        IntPtr hook, fgHook; HookProc hookProc; WinEventProc fgProc; volatile bool closing;
+        readonly List<Event> waiting = new List<Event>(), early = new List<Event>();
+        readonly Dictionary<string, int> blocked = new Dictionary<string, int>(); readonly HashSet<string> passedOn = new HashSet<string>(); // counted, as two mice can hold the same button
+        readonly Dictionary<IntPtr, bool> ours = new Dictionary<IntPtr, bool>(); uint lastRaw;
+        static readonly Stopwatch Clock = Stopwatch.StartNew();
+        static readonly int OwnPid = Process.GetCurrentProcess().Id;
+
+        /// <summary>signal, down, detail. Raised for this mouse only, on a background thread.</summary>
+        public event Action<string, bool, string> Signal;
+        public event Action<string> AppActivated;
+        public static readonly IntPtr TestOurs = new IntPtr(0x7E57), TestOther = new IntPtr(0x7E58);
+
+        public Input(Engine e, bool testMode = false)
+        {
+            engine = e; test = testMode; var ready = new ManualResetEventSlim(); Exception error = null;
+            var t = new Thread(() =>
+            {
+                try { Setup(); } catch (Exception x) { error = x; ready.Set(); return; }
+                ready.Set(); Dispatcher.Run();
+            }) { IsBackground = true, Name = "input", Priority = ThreadPriority.Highest };
+            t.SetApartmentState(ApartmentState.STA); t.Start(); ready.Wait();
+            if (error != null) throw new InvalidOperationException("Could not listen to the mouse: " + error.Message, error);
+            new Thread(ReadVendorChannel) { IsBackground = true, Name = "vendor channel" }.Start();
+            engine.ProfileChanged += _ => UpdateHook(); UpdateHook();
+        }
+
+        void Setup()
+        {
+            disp = Dispatcher.CurrentDispatcher;
+            window = new HwndSource(new HwndSourceParameters("Mouse9 input") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); window.AddHook(WndProc);
+            if (!RegisterRawInputDevices(new[] { new RID { page = 1, usage = 2, flags = 0x100, hwnd = window.Handle } }, 1, Marshal.SizeOf(typeof(RID)))) throw new Win32Exception();
+            hookProc = OnHook; fgProc = OnForeground;
+            fgHook = SetWinEventHook(3, 3, IntPtr.Zero, fgProc, 0, 0, 0);
+            timer = new DispatcherTimer(TimeSpan.FromMilliseconds(20), DispatcherPriority.Send, (s, a) => Expire(), disp); timer.Stop();
+        }
+
+        // Without remapped buttons there is nothing to block, so the hook is removed and adds no latency at all.
+        void UpdateHook() => disp.BeginInvoke(new Action(() =>
+        {
+            if (closing) return;
+            if (engine.NeedsHook && hook == IntPtr.Zero) hook = SetWindowsHookEx(14, hookProc, GetModuleHandle(null), 0);
+            else if (!engine.NeedsHook && hook != IntPtr.Zero && blocked.Count == 0) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
+        }));
+        public bool HookActive => hook != IntPtr.Zero;
+
+        IntPtr OnHook(int code, IntPtr w, IntPtr l)
+        {
+            int msg = (int)w;
+            if (code != 0 || msg == 0x200) return CallNextHookEx(hook, code, w, l);
+            var s = Marshal.PtrToStructure<MSLL>(l);
+            bool testInput = test && (s.extra == TestOurs || s.extra == TestOther);
+            if ((s.flags & 1) != 0 && !testInput) return CallNextHookEx(hook, code, w, l); // sent by software, including us
+            int hi = s.data >> 16; string sig = null; bool down = true;
+            switch (msg)
+            {
+                case 0x201: sig = "b1"; break;
+                case 0x202: sig = "b1"; down = false; break;
+                case 0x204: sig = "b2"; break;
+                case 0x205: sig = "b2"; down = false; break;
+                case 0x207: sig = "b3"; break;
+                case 0x208: sig = "b3"; down = false; break;
+                case 0x20B: sig = "b" + (3 + hi); break;
+                case 0x20C: sig = "b" + (3 + hi); down = false; break;
+                case 0x20A: sig = hi > 0 ? "w+" : "w-"; break;
+                case 0x20E: sig = hi > 0 ? "hw+" : "hw-"; break;
+            }
+            if (sig == null) return CallNextHookEx(hook, code, w, l);
+            bool wheel = sig[0] != 'b';
+            if (down)
+            {
+                var c = engine.ControlFor(sig); if (c == null || !engine.IsRemapped(c)) return CallNextHookEx(hook, code, w, l);
+                if (!wheel) { blocked.TryGetValue(sig, out int n); blocked[sig] = n + 1; }
+            }
+            else { if (!blocked.TryGetValue(sig, out int n)) return CallNextHookEx(hook, code, w, l); if (n == 1) blocked.Remove(sig); else blocked[sig] = n - 1; } // if the press went through, the release must too
+            var e = new Event { Signal = sig, Down = down, Delta = wheel ? hi : 0, At = Clock.ElapsedMilliseconds };
+            int i = early.FindIndex(x => x.Signal == sig && x.Down == down);
+            if (i >= 0) { e.Ours = early[i].Ours; early.RemoveAt(i); disp.BeginInvoke(DispatcherPriority.Send, new Action(() => Settle(e))); }
+            else { waiting.Add(e); timer.Start(); }
+            return new IntPtr(1);
+        }
+
+        IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+        {
+            if (msg != 0xFF) return IntPtr.Zero;
+            int head = Marshal.SizeOf(typeof(RAWHEADER)), size = 0; GetRawInputData(l, 0x10000003, IntPtr.Zero, ref size, head);
+            if (size <= 0 || size > 4096) return IntPtr.Zero;
+            var buf = Marshal.AllocHGlobal(size);
+            try
+            {
+                if (GetRawInputData(l, 0x10000003, buf, ref size, head) != size) return IntPtr.Zero;
+                var hd = Marshal.PtrToStructure<RAWHEADER>(buf); if (hd.type != 0) return IntPtr.Zero;
+                var m = Marshal.PtrToStructure<RAWMOUSE>(buf + head);
+                if (m.buttons == 0 && m.raw == 0 && lastRaw == 0) return IntPtr.Zero; // plain movement
+                bool mine;
+                if (hd.device == IntPtr.Zero)
+                {
+                    if (!test || (m.extra != (uint)TestOurs && m.extra != (uint)TestOther)) return IntPtr.Zero;
+                    mine = m.extra == (uint)TestOurs;
+                }
+                else if (!ours.TryGetValue(hd.device, out mine))
+                {
+                    var n = new StringBuilder(512); int len = n.Capacity; GetRawInputDeviceInfo(hd.device, 0x20000007, n, ref len);
+                    ours[hd.device] = mine = IsOurs(n.ToString());
+                }
+                for (int b = 0; b < 5; b++)
+                {
+                    if ((m.buttons & (1 << (b * 2))) != 0) Raw("b" + (b + 1), true, 0, mine);
+                    if ((m.buttons & (2 << (b * 2))) != 0) Raw("b" + (b + 1), false, 0, mine);
+                }
+                if ((m.buttons & 0x400) != 0) Raw(m.data > 0 ? "w+" : "w-", true, m.data, mine);
+                if ((m.buttons & 0x800) != 0) Raw(m.data > 0 ? "hw+" : "hw-", true, m.data, mine);
+                if (mine)
+                {
+                    for (int b = 5; b < 32; b++) { uint bit = 1u << b; if (((m.raw ^ lastRaw) & bit) != 0) Direct("b" + (b + 1), (m.raw & bit) != 0, "raw " + m.raw.ToString("X")); }
+                    lastRaw = m.raw;
+                }
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+            return IntPtr.Zero;
+        }
+
+        void Raw(string sig, bool down, int delta, bool mine)
+        {
+            if (mine) Signal?.Invoke(sig, down, delta == 0 ? "" : "delta " + delta);
+            int i = waiting.FindIndex(x => x.Signal == sig && x.Down == down);
+            if (i >= 0) { var e = waiting[i]; waiting.RemoveAt(i); e.Ours = mine; Settle(e); }
+            else if (hook != IntPtr.Zero) { early.Add(new Event { Signal = sig, Down = down, At = Clock.ElapsedMilliseconds, Ours = mine }); timer.Start(); }
+        }
+        // Signals Windows does not act on need no blocking.
+        void Direct(string sig, bool down, string detail)
+        {
+            Signal?.Invoke(sig, down, detail);
+            if (engine.ControlFor(sig) is string c) if (down) engine.Down(c); else engine.Up(c);
+        }
+
+        void Settle(Event e)
+        {
+            var c = engine.ControlFor(e.Signal); bool wheel = e.Signal[0] != 'b'; var key = (e.Ours ? "ours " : "other ") + e.Signal;
+            bool pass = e.Down ? !e.Ours || c == null || !engine.IsRemapped(c) : passedOn.Contains(key);
+            if (!pass) { if (wheel) engine.Tap(c); else if (e.Down) engine.Down(c); else engine.Up(c); return; }
+            // Never send from this thread: our own hook runs here, and two hooks waiting on each other stall all mouse input.
+            if (wheel) { engine.Do(() => Wheel(e.Delta, e.Signal[0] == 'h')); return; }
+            if (e.Down) passedOn.Add(key); else passedOn.Remove(key);
+            engine.Do(() => Button(int.Parse(e.Signal.Substring(1)), e.Down));
+        }
+        // No raw report arrived: treat it as another mouse, so no click is ever lost.
+        void Expire()
+        {
+            long now = Clock.ElapsedMilliseconds; early.RemoveAll(x => now - x.At > GiveUpMs);
+            while (waiting.Count > 0 && now - waiting[0].At > GiveUpMs) { var e = waiting[0]; waiting.RemoveAt(0); Settle(e); }
+            if (waiting.Count + early.Count == 0) timer.Stop();
+        }
+
+        void ReadVendorChannel()
+        {
+            while (!closing)
+            {
+                try
+                {
+                    var path = VendorChannelPath();
+                    if (path != null) using (var f = CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                        if (!f.IsInvalid) using (var s = new FileStream(f, FileAccess.Read, 1))
+                        {
+                            byte[] b = new byte[10], last = new byte[10]; int n;
+                            while (!closing && (n = s.Read(b, 0, b.Length)) > 0)
+                            {
+                                var hex = BitConverter.ToString(b, 0, n);
+                                for (int i = 1; i < n; i++) for (int bit = 0; bit < 8; bit++)
+                                    if (((b[i] ^ last[i]) >> bit & 1) != 0) { string sig = $"v{i}.{bit}"; bool down = (b[i] >> bit & 1) != 0; disp.BeginInvoke(new Action(() => Direct(sig, down, hex))); }
+                                Array.Copy(b, last, n);
+                            }
+                        }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is OperationCanceledException) { } // asleep or out of range
+                Thread.Sleep(3000);
+            }
+        }
+
+        void OnForeground(IntPtr h, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time) => Report(hwnd);
+        void Report(IntPtr hwnd)
+        {
+            GetWindowThreadProcessId(hwnd, out int pid); if (pid == OwnPid || pid == 0) return; // editing a profile must not switch away from it
+            if (ProcessPath(hwnd) is string p) AppActivated?.Invoke(p);
+        }
+        public void CheckForeground() => disp.BeginInvoke(new Action(() => Report(GetForegroundWindow())));
+
+        public void Dispose()
+        {
+            closing = true;
+            disp.Invoke(() => { if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); UnhookWinEvent(fgHook); timer.Stop(); window.Dispose(); });
+            disp.InvokeShutdown();
+        }
+    }
+}
