@@ -32,13 +32,15 @@
   <path class="e1" data-control="Back" data-pin="116,366" fill="url(#silver)" d="M106,334 Q106,330 110,330 L121,330 Q125,330 125.500,334 L133,396 Q133,402 127,402 L116,398 Q110,395 109,390 Z"/>
   <path fill="none" stroke="#FFFFFF" stroke-width="0.800" opacity="0.5" d="M106,334 Q106,330 110,330 L121,330 Q125,330 125.500,334 L133,396 Q133,402 127,402 L116,398 Q110,395 109,390 Z"/>
 
-  <!-- thumb wheel: a ribbed barrel with a metal band -->
+  <!-- thumb wheel: one ribbed barrel with a metal band. It turns left and right, so the two invisible halves on top are its left and right -->
   <path fill="url(#metal)" d="M144,262 L174,270 L176,300 L146,300 Z" opacity="0.55"/>
   <path fill="#111111" d="M150,370 L172,370 L170,398 Q160,406 152,398 Z"/>
-  <path class="e1" data-control="ThumbLeft" data-pin="161,308" fill="url(#rubber)" d="M141,299 Q141,295 146,295 L178,295 Q183,295 183,299 L183,320 L141,320 Z"/>
+  <path class="e1" fill="url(#rubber)" d="M141,299 Q141,295 146,295 L178,295 Q183,295 183,299 L183,320 L141,320 Z"/>
   <path fill="url(#metal)" d="M139,320 L184,320 L184,342 L139,342 Z"/>
-  <path class="e1" data-control="ThumbRight" data-pin="161,357" fill="url(#rubber)" d="M140,342 L183,342 L183,365 Q183,371 177,371 L147,371 Q140,371 140,365 Z"/>
+  <path class="e1" fill="url(#rubber)" d="M140,342 L183,342 L183,365 Q183,371 177,371 L147,371 Q140,371 140,365 Z"/>
   <path stroke="#0E0E0E" stroke-width="1.6" d="M148,297 V319 M156,297 V319 M164,297 V319 M172,297 V319 M148,344 V369 M156,344 V369 M164,344 V369 M172,344 V369"/>
+  <path data-control="ThumbLeft" data-pin="150,333" fill="#00000000" d="M161.5,295 H146 Q141,295 141,299 V320 H139 V342 H140 V365 Q140,371 147,371 H161.5 Z"/>
+  <path data-control="ThumbRight" data-pin="173,333" fill="#00000000" d="M161.5,295 H178 Q183,295 183,299 V320 H184 V342 H183 V365 Q183,371 177,371 H161.5 Z"/>
 
   <!-- middle deck -->
   <path class="e2" fill="url(#shell2)" d="M133,229 L347,319 Q346,338 333,345 L214,371 Q204,373 204,364 L203,310 L218,297 L158,277 Q151,274 148,268 Z"/>

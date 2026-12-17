@@ -42,9 +42,11 @@
 
   <!-- thumb wheel: one roller. Upright it turns left and right, so the two invisible halves on top are its left and right -->
   <path fill="url(#metal)" d="M276,92 L302,86 V112 L276,110 Z" opacity="0.6"/>
-  <path class="e1" fill="url(#rubber)" d="M304,83 Q304,79 308,79 H374 Q380,79 380,85 V109 Q380,115 374,115 H308 Q304,115 304,111 Z"/>
-  <path stroke="#0E0E0E" stroke-width="1.6" d="M306,85 H378 M306,91 H378 M306,97 H378 M306,103 H378 M306,109 H378"/>
-  <path data-control="ThumbRight" data-pin="342,88" fill="#00000000" d="M304,97 V83 Q304,79 308,79 H374 Q380,79 380,85 V97 Z"/>
+  <path class="e1" fill="url(#rubber)" d="M304,83 Q304,79 308,79 H331 V115 H304 Z"/>
+  <path fill="url(#metal)" d="M331,78 H351 V115 H331 Z"/>
+  <path class="e1" fill="url(#rubber)" d="M351,79 H374 Q380,79 380,85 V108 Q380,114 374,115 H351 Z"/>
+  <path stroke="#0E0E0E" stroke-width="1.6" d="M306,87 H330 M306,94 H330 M306,101 H330 M306,108 H330 M352,87 H379 M352,94 H379 M352,101 H379 M352,108 H379"/>
+  <path data-control="ThumbRight" data-pin="342,88" fill="#00000000" d="M304,97 V83 Q304,79 308,78 H374 Q380,79 380,85 V97 Z"/>
   <path data-control="ThumbLeft" data-pin="342,106" fill="#00000000" d="M304,97 H380 V109 Q380,115 374,115 H308 Q304,115 304,111 Z"/>
 
   <!-- palm rest -->
