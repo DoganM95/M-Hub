@@ -12,6 +12,11 @@ namespace MCHub
     static class Native
     {
         public static readonly IntPtr Tag = new IntPtr(0x4D3930);       // marks input this app sends, so it never reacts to itself
+
+        [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public int size; public uint time; }
+        [DllImport("user32")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+        /// <summary>Seconds since the last key press or mouse input anywhere in this session.</summary>
+        public static int IdleSeconds { get { var i = new LASTINPUTINFO { size = Marshal.SizeOf(typeof(LASTINPUTINFO)) }; return GetLastInputInfo(ref i) ? (int)((uint)Environment.TickCount - i.time) / 1000 : 0; } }
         public delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
         public delegate void WinEventProc(IntPtr h, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
         public delegate bool EnumProc(IntPtr h, IntPtr l);

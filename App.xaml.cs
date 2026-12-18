@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.16.1")]
+[assembly: System.Reflection.AssemblyVersion("0.17.0")]
 [assembly: System.Reflection.AssemblyTitle("M Hub")]
 [assembly: System.Reflection.AssemblyProduct("M Hub")]
 
@@ -18,7 +18,8 @@ namespace MCHub
     public partial class App : Application
     {
         public Config Cfg; public Engine Engine; public Input Input;
-        Forms.NotifyIcon tray; MainWindow window; Mutex single; DispatcherTimer backupTimer; bool dirty; List<string> undo = new List<string>(); string saved;
+        Forms.NotifyIcon tray; MainWindow window; Mutex single; DispatcherTimer backupTimer, updateTimer; DateTime lastCheck; bool dirty; List<string> undo = new List<string>(); string saved;
+        string dataArg = ""; // --data, passed on to a restarted copy
         public string LastBackupProblem { get; private set; }
         public DateTime? LastBackup { get; private set; }
 
@@ -27,7 +28,7 @@ namespace MCHub
             base.OnStartup(e);
             string Arg(string n) { int i = Array.IndexOf(e.Args, n); return i >= 0 && i + 1 < e.Args.Length ? e.Args[i + 1] : null; }
             if (Arg("--filter") is string f) { Shutdown(Filter.Run(f == "install")); return; } // started as administrator by Filter.Elevate
-            if (Arg("--data") is string dir) Store.Dir = Path.GetFullPath(dir); else { CloseOldNames(); Store.Init(); Autostart.Repoint(); }
+            if (Arg("--data") is string dir) { Store.Dir = Path.GetFullPath(dir); dataArg = $" --data \"{Store.Dir}\""; } else { CloseOldNames(); Store.Init(); Autostart.Repoint(); }
             if (Arg("--selftest") is string report) { Shutdown(SelfTest.Run(report, Arg("--old"))); return; }
 
             var show = new EventWaitHandle(false, EventResetMode.AutoReset, "MCHub.Show" + Store.Dir.GetHashCode());
@@ -35,6 +36,7 @@ namespace MCHub
             if (!first && CloseOlderBuild()) try { first = single.WaitOne(5000); } catch (AbandonedMutexException) { first = true; } // "abandoned" means it is ours now
             if (!first && e.Args.Contains("--restart")) try { first = single.WaitOne(15000); } catch (AbandonedMutexException) { first = true; }
             if (!first) { show.Set(); Shutdown(); return; } // already running: bring that window up
+            Updater.CleanUp();
             ThreadPool.RegisterWaitForSingleObject(show, (s, t) => Dispatcher.BeginInvoke(new Action(ShowWindow)), null, -1, false);
             DispatcherUnhandledException += (s, x) => { x.Handled = true; Log(x.Exception.ToString()); MessageBox.Show("Something went wrong: " + x.Exception.Message, "M Hub"); };
 
@@ -58,9 +60,11 @@ namespace MCHub
             tray.ContextMenuStrip.Opening += (s, a) => { a.Cancel = false; FillMenu(); };
             Engine.ProfileChanged += p => Dispatcher.BeginInvoke(new Action(() => { if (tray != null) tray.Text = ("M Hub: " + (Engine.Paused ? "paused" : p.Name)) is var t && t.Length > 63 ? t.Substring(0, 63) : t; }));
             SessionEnding += (s, a) => Quit();
+            if (e.Args.Contains("--updated")) tray.ShowBalloonTip(4000, "M Hub", $"Updated to version {Updater.Mine}.", Forms.ToolTipIcon.Info);
             if (!e.Args.Contains("--tray")) ShowWindow();
             if (problem != null) MessageBox.Show(problem, "M Hub");
             backupTimer.Start(); // catches up if the last run ended before its backup; does nothing when the newest one already matches
+            updateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) }; updateTimer.Tick += (s, a) => AutoUpdate(); updateTimer.Start();
         }
 
         /// <summary>Ends this app under its old names, Mouse9 before 0.13 and MC Hub before 0.16: left running, both would act on every click.
@@ -111,12 +115,12 @@ namespace MCHub
             try { Store.Save(Cfg); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { MessageBox.Show("Your change could not be saved: " + x.Message, "M Hub"); }
             Engine.Load(Cfg); dirty = true; backupTimer.Stop(); backupTimer.Start();
         }
-        /// <summary>Takes back the last edit. Settings that are not edits stay: auto switch, the backup folder and what the button check learned.</summary>
+        /// <summary>Takes back the last edit. Settings that are not edits stay: auto switch, automatic updates, the backup folder and what the button check learned.</summary>
         public bool Undo()
         {
             while (undo.Count > 0)
             {
-                var c = Store.FromJson(undo[undo.Count - 1]); undo.RemoveAt(undo.Count - 1); c.AutoSwitch = Cfg.AutoSwitch; c.BackupFolder = Cfg.BackupFolder; c.Signals = Cfg.Signals; c.DeviceId = Cfg.DeviceId;
+                var c = Store.FromJson(undo[undo.Count - 1]); undo.RemoveAt(undo.Count - 1); c.AutoSwitch = Cfg.AutoSwitch; c.AutoUpdate = Cfg.AutoUpdate; c.BackupFolder = Cfg.BackupFolder; c.Signals = Cfg.Signals; c.DeviceId = Cfg.DeviceId;
                 var json = Store.ToJson(c); if (json == saved) continue; Cfg = c; saved = json; Changed(); return true;
             }
             return false;
@@ -124,8 +128,24 @@ namespace MCHub
         public static bool IsAdmin => new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
         public bool RestartAsAdmin()
         {
-            try { Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--restart") { UseShellExecute = true, Verb = "runas" })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { return false; } // refused
+            try { Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--restart" + dataArg) { UseShellExecute = true, Verb = "runas" })?.Dispose(); } catch (System.ComponentModel.Win32Exception) { return false; } // refused
             Quit(); return true;
+        }
+        /// <summary>With automatic updates on: looks for one a minute after start and then every 6 hours, and restarts into an installed one
+        /// once the PC has had no input for two minutes and no button or macro is busy, so a restart never cuts into a game.</summary>
+        async void AutoUpdate()
+        {
+            if (!Cfg.AutoUpdate) return;
+            if (Updater.Ready) { if (Native.IdleSeconds >= 120 && !Engine.MacroRunning && !Engine.Holding) RestartUpdated(); return; }
+            if (DateTime.Now - lastCheck < TimeSpan.FromHours(6)) return;
+            lastCheck = DateTime.Now; await Updater.Check(true);
+        }
+        /// <summary>Starts the updated MHub.exe, which waits for this copy to end.</summary>
+        public void RestartUpdated()
+        {
+            try { Process.Start(Updater.Exe, "--restart --updated" + dataArg + (window == null ? " --tray" : ""))?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception x) { Log("Update restart: " + x.Message); return; }
+            Quit();
         }
         public string BackupNow()
         {

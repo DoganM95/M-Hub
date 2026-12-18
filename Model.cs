@@ -51,6 +51,7 @@ namespace MCHub
     {
         public int Version { get; set; } = 1;
         public bool AutoSwitch { get; set; } = true;
+        public bool AutoUpdate { get; set; }                         // off: M Hub only goes online when the user checks for updates
         public string DefaultProfile { get; set; } = "";
         public string BackupFolder { get; set; } = "";
         public string DeviceId { get; set; } = "";                 // the device last shown, a folder name in Devices

@@ -26,7 +26,7 @@ namespace MCHub
         // Lists and the drawing are rebuilt a moment after an edit and never while a mouse button is down. Rebuilding at once would remove the very thing that is being clicked.
         readonly DispatcherTimer refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }, statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        readonly Action<Profile> onProfile; readonly Action<string, bool, string> onSignal; readonly Action onDevice; readonly Action<bool> onShift;
+        readonly Action<Profile> onProfile; readonly Action<string, bool, string> onSignal; readonly Action onDevice; readonly Action<bool> onShift; readonly Action onUpdate; Action showUpdate; // showUpdate: refreshes the Updates section of Settings
 
         [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
 
@@ -36,10 +36,11 @@ namespace MCHub
             onProfile = p => Dispatcher.BeginInvoke(new Action(refresh.Start)); onSignal = (s, d, x) => Dispatcher.BeginInvoke(new Action(() => CheckSignal(s, d, x)));
             app.Engine.ProfileChanged += onProfile; app.Input.Signal += onSignal;
             onShift = on => Dispatcher.BeginInvoke(new Action(() => ShowShift(on))); app.Engine.ShiftChanged += onShift;
+            onUpdate = () => Dispatcher.BeginInvoke(new Action(() => showUpdate?.Invoke())); Updater.Changed += onUpdate;
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
             statusTimer.Tick += (s, e) => UpdateStatus(); statusTimer.Start(); UpdateStatus();
             Deactivated += (s, e) => StopRecording(); // the recorder holds back every key, so it must never outlive our focus
-            Closed += (s, e) => { StopRecording(); EndCheck(); statusTimer.Stop(); app.Engine.ProfileChanged -= onProfile; app.Input.Signal -= onSignal; app.Engine.ShiftChanged -= onShift; Device.Changed -= onDevice; };
+            Closed += (s, e) => { StopRecording(); EndCheck(); statusTimer.Stop(); app.Engine.ProfileChanged -= onProfile; app.Input.Signal -= onSignal; app.Engine.ShiftChanged -= onShift; Updater.Changed -= onUpdate; Device.Changed -= onDevice; };
             SourceInitialized += (s, e) => { int on = 1, black = 0; var h = new WindowInteropHelper(this).Handle; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref black, 4);
                 HwndSource.FromHwnd(h).AddHook((IntPtr w, int m, IntPtr wp, IntPtr lp, ref bool done) => { if (m == 0x1A) Dispatcher.BeginInvoke(new Action(HoverChanged)); return IntPtr.Zero; }); }; // 0x1A: a Windows setting changed. Dark title bar, black on Windows 11
             StateChanged += (s, e) => { bool max = WindowState == WindowState.Maximized; Frame.Margin = new Thickness(max ? 8 : 0); MaxButton.Content = max ? "\uE923" : "\uE922"; }; // a maximised window reaches 8 units past the screen edge
@@ -581,8 +582,19 @@ namespace MCHub
             OnToggle(run, () => { if (run.IsChecked == true) Autostart.Enable(); else if (Autostart.Command != null) Autostart.Disable(); ShowEntry(); }); ShowEntry(); Add(Row(run)); Add(entry); Add(Pad(Row(remove)));
             if (App.IsAdmin) Add(T("Running as administrator, so assignments also work in apps that do.", 12, "Muted", false, 14));
             else { Add(T("Apps that run as administrator, such as Task Manager and some games, only get your assignments if M Hub does too.", 12, "Muted", false, 14)); Add(Pad(Btn("Restart as administrator", () => { if (!app.RestartAsAdmin()) Say("M Hub was not restarted."); }))); }
+            Section("Updates", "M Hub can update itself from its releases on GitHub. While automatic updates are off, it only goes online when you check.");
+            var auto = new CheckBox { Content = "Update automatically", IsChecked = Cfg.AutoUpdate }; var updState = T("", 13.5, "Text", false, 10); var updBtn = Btn("", UpdateClicked);
+            showUpdate = () => { updState.Text = $"This is version {Updater.Mine}." + (Updater.Status is string st ? " " + st : ""); updBtn.Content = Updater.Ready ? "Restart now" : Updater.Available != null ? $"Update to {Updater.Available.Version}" : "Check now"; updBtn.IsEnabled = !Updater.Busy;
+                updBtn.Style = Updater.Ready || Updater.Available != null ? (Style)FindResource("Primary") : null; };
+            OnToggle(auto, () => { Cfg.AutoUpdate = auto.IsChecked == true; app.Changed(); if (Cfg.AutoUpdate) _ = Updater.Check(true); }); showUpdate(); Add(Row(auto)); Add(updState); Add(Pad(Row(updBtn)));
             Section("About", "A free, independent app for people who still use their Mad Catz devices.");
             Add(T("M Hub is not affiliated with, endorsed by or supported by Mad Catz. Mad Catz, M.O.U.S.9 and the names of other devices are trademarks of their owners, used here only to say which devices M Hub works with.", 13.5));
+        }
+        async void UpdateClicked()
+        {
+            if (Updater.Ready) { app.RestartUpdated(); return; }
+            bool install = Updater.Available != null; await Updater.Check(install); // the first click looks, the next one installs and restarts
+            if (install && Updater.Ready) app.RestartUpdated();
         }
         async void Restore(FileInfo f)
         {

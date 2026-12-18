@@ -14,7 +14,7 @@ The file is not signed, so Windows may show a SmartScreen warning the first time
 
 **Portable:** settings are saved in that same folder, next to `MHub.exe`. Copy or move the folder as a whole. If it is somewhere that can't be written to, such as Program Files, settings go to `%APPDATA%\M Hub` instead. Settings > Settings folder shows where they are.
 
-**Update:** exit M Hub from its icon next to the clock, unpack the new zip into the same folder and replace `MHub.exe`, then start it. Your settings stay.
+**Update:** in Settings, under Updates, press **Check now**, or switch on **Update automatically**. By hand: exit M Hub from its icon next to the clock, unpack the new zip into the same folder and replace `MHub.exe`, then start it. Your settings stay.
 
 Coming from Mouse9, the earlier name of this app: M Hub copies its settings from `%APPDATA%\Mouse9` on the first start, and closes Mouse9 if it is still running.
 
@@ -29,6 +29,7 @@ Coming from Mouse9, the earlier name of this app: M Hub copies its settings from
 - **Old profiles:** imports `.pr0` files from the original Mad Catz software.
 - **Devices:** shows one Mad Catz device at a time and switches to the one that is connected.
 - **Start with Windows:** switching it off keeps the startup entry but turns it off, as Task Manager does. **Remove startup entry** deletes it from the registry.
+- **Updates:** switch on **Update automatically** in Settings and M Hub installs new releases from this repository by itself, checking the download against GitHub's checksum, and restarts into them once you have been away from the PC for two minutes. While it is off, M Hub only goes online when you press **Check now**.
 - **All 12 buttons of the M.O.U.S.9:** Windows passes on only five mouse buttons. Click **Set up the extra buttons** once per PC, with the mouse connected, and approve the Windows prompt. This adds a small user-mode driver of M Hub's (in `Driver`) on top of Windows' own Bluetooth mouse driver. It copies the wheel tilts, Centre, Wing, Precision aim and the thumb wheel to M Hub, and changes nothing else. Secure Boot and Memory Integrity stay on. Settings > Extra buttons and DPI removes it again.
 - **DPI for the M.O.U.S.9:** its sensor is fixed at about 990 DPI, so the same driver scales the mouse's movement before Windows sees it. Each profile sets its own DPI, from 50 to 4000, for this mouse only. It switches with the profile and goes back to the sensor's own when M Hub exits. With the driver from 0.14, click **Update the driver for DPI** once.
 

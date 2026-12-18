@@ -180,6 +180,7 @@ namespace MCHub
         void Try(Action a) { try { a(); } catch (Exception e) when (!(e is OutOfMemoryException)) { Failed?.Invoke(e.Message); } }
 
         public bool MacroRunning => !running.IsEmpty;
+        public bool Holding => !held.IsEmpty;
         public void StopMacros() { foreach (var c in running.Values) c.Cancel(); }
         public void Dispose()
         {

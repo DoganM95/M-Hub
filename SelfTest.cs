@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Threading;
 
@@ -64,6 +66,23 @@ namespace MCHub
             Check("filter copies give buttons 6-12 once each", string.Join(" | ", copies) == "(b6, True) | (b6, False) (b12, True) |  | none", string.Join(" | ", copies));
             Check("DPI goes to the driver as a scale in thousandths", BitConverter.ToString(Filter.Report(1980, new byte[] { 16, 32, 16 })) == "FF-4D-43-48-D0-07-10-20-10-00" && BitConverter.ToString(Filter.Report(0, new byte[] { 16, 32, 16 }), 4, 2) == "E8-03");
             Check("filter package is built in", new[] { "MCHubFilter.dll", "mchubfilter.inf", "mchubfilter.cat", "mchub-driver.cer" }.All(f => typeof(Filter).Assembly.GetManifestResourceInfo("Driver/" + f) != null));
+
+            // updates, without going online: reading GitHub's answer, and putting a release in place in a folder of its own
+            var rel = Updater.Parse("{\"tag_name\":\"v9.8.7\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://x/n\"},{\"name\":\"MHub-9.8.7.zip\",\"browser_download_url\":\"https://x/z\",\"digest\":\"sha256:AB12\"}]}");
+            Check("a GitHub release is read with its zip and checksum", rel != null && rel.Version == new Version(9, 8, 7) && rel.Url == "https://x/z" && rel.Sha256 == "AB12");
+            Check("a release without M Hub's zip is ignored", Updater.Parse("{\"tag_name\":\"v9.8.7\",\"assets\":[]}") == null);
+            var up = Path.Combine(Path.GetTempPath(), "mhub-update-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(up);
+            try
+            {
+                var exe = Path.Combine(up, "MHub.exe"); File.WriteAllText(exe, "old");
+                byte[] zip; using (var ms = new MemoryStream()) { using (var a = new ZipArchive(ms, ZipArchiveMode.Create, true)) using (var to = a.CreateEntry("MHub.exe").Open()) using (var me = File.OpenRead(Updater.Exe)) me.CopyTo(to); zip = ms.ToArray(); }
+                string sha; using (var h = SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(zip)).Replace("-", "");
+                Check("an update with the wrong checksum is refused", Updater.Install(zip, new Updater.Release { Version = Updater.Mine, Sha256 = new string('0', 64) }, exe) != null && File.ReadAllText(exe) == "old");
+                Check("an update with another version inside is refused", Updater.Install(zip, new Updater.Release { Version = new Version(Updater.Mine.Major, Updater.Mine.Minor, Updater.Mine.Build + 1), Sha256 = sha }, exe) != null && File.ReadAllText(exe) == "old" && !File.Exists(Path.Combine(up, "MHub.new.exe")));
+                var problem = Updater.Install(zip, new Updater.Release { Version = Updater.Mine, Sha256 = sha }, exe);
+                Check("an update takes the exe's place and keeps the replaced one aside", problem == null && new FileInfo(exe).Length == new FileInfo(Updater.Exe).Length && File.ReadAllText(Path.Combine(up, "MHub.old.exe")) == "old", problem ?? "");
+            }
+            finally { try { Directory.Delete(up, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             foreach (var d in Device.All) { var p = d.CheckDrawings(out _); Check(d.Id + ": drawings match device.json", p.Count == 0, string.Join("; ", p)); }
             string Try(string json)
             {
