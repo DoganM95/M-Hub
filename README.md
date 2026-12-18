@@ -50,3 +50,7 @@ Needs the Visual Studio Build Tools with MSBuild and the .NET Framework 4.7.2 ta
 ```
 
 The signed driver files in `Driver` are built into `MHub.exe` as they are. `Driver\build.ps1` shows how they were made, with the WDK NuGet package `Microsoft.Windows.WDK.x64`. A changed driver needs a new certificate, because the old key no longer exists.
+
+## License
+
+[MIT](LICENSE): free to use, change and share, also in other projects, as long as the licence text comes along.
