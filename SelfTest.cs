@@ -56,6 +56,8 @@ namespace MCHub
             for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(c.BackupFolder, $"{mark}20200101-{i:000000}.json"), "x"); c.Profiles[0].Name = "three"; Thread.Sleep(1100); var b2 = Store.Backup(c);
             Check("only the last 30 of this PC are kept", Directory.GetFiles(c.BackupFolder, mark + "*").Length == Store.KeepBackups && File.Exists(b2)); Check("other files and other PCs are never pruned", File.Exists(Path.Combine(c.BackupFolder, "mine.json")) && File.Exists(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json")));
             Check("backup restores", Store.FromJson(File.ReadAllText(b2)).Profiles[0].Name == "three");
+            var logFile = Path.Combine(Store.Dir, "log.txt"); File.WriteAllText(logFile, new string('x', 300 * 1024)); App.Log("one"); App.Log("two");
+            Check("the log starts over past 256 KB and keeps the one before", File.ReadAllLines(logFile).Length == 2 && new FileInfo(Path.Combine(Store.Dir, "log.old.txt")).Length == 300 * 1024); File.Delete(logFile);
         }
 
         static void Devices()

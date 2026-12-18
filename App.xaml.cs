@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.17.0")]
+[assembly: System.Reflection.AssemblyVersion("0.18.0")]
 [assembly: System.Reflection.AssemblyTitle("M Hub")]
 [assembly: System.Reflection.AssemblyProduct("M Hub")]
 
@@ -39,6 +39,10 @@ namespace MCHub
             Updater.CleanUp();
             ThreadPool.RegisterWaitForSingleObject(show, (s, t) => Dispatcher.BeginInvoke(new Action(ShowWindow)), null, -1, false);
             DispatcherUnhandledException += (s, x) => { x.Handled = true; Log(x.Exception.ToString()); MessageBox.Show("Something went wrong: " + x.Exception.Message, "M Hub"); };
+            AppDomain.CurrentDomain.UnhandledException += (s, x) => Log("Ended by: " + x.ExceptionObject); // can't be stopped, but leaves a trace
+            // Drawn without the graphics card: the window is simple, and the graphics driver, which would stay loaded with its memory after the window
+            // closes, is never loaded. It also avoids WPF's crashes when the driver resets, as after sleep.
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
             bool fresh = !Store.Exists; Cfg = Store.Load(out var problem);
             if (fresh && Arg("--data") == null)
@@ -51,7 +55,7 @@ namespace MCHub
             Device.Verify(); Device.Use(Cfg, Native.HidPaths());
             saved = Store.ToJson(Cfg); Engine = new Engine(Cfg); Input = new Input(Engine);
             Input.AppActivated += p => Engine.AppActivated(p); Input.CheckForeground();
-            Engine.Failed += m => Dispatcher.BeginInvoke(new Action(() => tray.ShowBalloonTip(4000, "M Hub", "An action could not run: " + m, Forms.ToolTipIcon.Warning)));
+            Engine.Failed += m => Dispatcher.BeginInvoke(new Action(() => tray?.ShowBalloonTip(4000, "M Hub", "An action could not run: " + m, Forms.ToolTipIcon.Warning)));
             backupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) }; backupTimer.Tick += (s, a) => { backupTimer.Stop(); BackupNow(); };
 
             tray = new Forms.NotifyIcon { Text = "M Hub", Visible = true, ContextMenuStrip = new Forms.ContextMenuStrip() };
@@ -65,6 +69,15 @@ namespace MCHub
             if (problem != null) MessageBox.Show(problem, "M Hub");
             backupTimer.Start(); // catches up if the last run ended before its backup; does nothing when the newest one already matches
             updateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) }; updateTimer.Tick += (s, a) => AutoUpdate(); updateTimer.Start();
+            if (window == null) TrimLater();
+        }
+
+        /// <summary>Half a minute after start in the tray, or after the window closed, M Hub gives back the memory it no longer needs.
+        /// Not at once, as the window is often opened again right away.</summary>
+        void TrimLater()
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            t.Tick += (s, a) => { t.Stop(); if (window == null) Native.Trim(); }; t.Start();
         }
 
         /// <summary>Ends this app under its old names, Mouse9 before 0.13 and MC Hub before 0.16: left running, both would act on every click.
@@ -104,7 +117,7 @@ namespace MCHub
 
         public void ShowWindow()
         {
-            if (window == null) { window = new MainWindow(this); window.Closed += (s, a) => window = null; }
+            if (window == null) { window = new MainWindow(this); window.Closed += (s, a) => { window = null; TrimLater(); }; }
             window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
         }
 
@@ -152,7 +165,16 @@ namespace MCHub
             try { var f = Store.Backup(Cfg); dirty = false; LastBackupProblem = null; LastBackup = DateTime.Now; return f; }
             catch (Exception x) when (x is IOException || x is UnauthorizedAccessException || x is ArgumentException || x is NotSupportedException) { LastBackupProblem = x.Message; Log("Backup: " + x.Message); return null; }
         }
-        public static void Log(string s) { try { Directory.CreateDirectory(Store.Dir); File.AppendAllText(Path.Combine(Store.Dir, "log.txt"), DateTime.Now.ToString("s") + " " + s + Environment.NewLine); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        public static void Log(string s)
+        {
+            try
+            {
+                Directory.CreateDirectory(Store.Dir); string f = Path.Combine(Store.Dir, "log.txt"), old = Path.Combine(Store.Dir, "log.old.txt");
+                if (new FileInfo(f) is { Exists: true, Length: > 256 * 1024 }) { File.Delete(old); File.Move(f, old); } // a problem that repeats can't fill the disk
+                File.AppendAllText(f, DateTime.Now.ToString("s") + " " + s + Environment.NewLine);
+            }
+            catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
 
         void Quit()
         {

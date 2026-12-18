@@ -23,7 +23,7 @@ namespace MCHub
 
         public Engine(Config c)
         {
-            Native.timeBeginPeriod(1);
+            Native.KeepTimerPrecision();
             cfg = Store.Clone(c); current = cfg.Default;
             new Thread(() => { foreach (var a in work.GetConsumingEnumerable()) Try(a); }) { IsBackground = true, Name = "actions" }.Start();
             ApplySpeed();
@@ -84,7 +84,7 @@ namespace MCHub
             var b = h.B;
             switch (b.Kind)
             {
-                case Kind.Keys: for (int i = 0; i < b.Keys.Count; i++) { if (i > 0 && h.Gap > 0) Thread.Sleep(h.Gap); Native.Key(b.Keys[i], true); } break;
+                case Kind.Keys: for (int i = 0; i < b.Keys.Count; i++) { if (i > 0 && h.Gap > 0) Pause(h.Gap); Native.Key(b.Keys[i], true); } break;
                 case Kind.Mouse:
                     if (int.TryParse(b.Value, out int n)) Native.Button(n, true);
                     else if (b.Value == "faster" || b.Value == "slower") { nudge = Math.Max(1, Math.Min(20, BaseSpeed + nudge + (b.Value == "faster" ? 1 : -1))) - BaseSpeed; ApplySpeed(); }
@@ -107,12 +107,13 @@ namespace MCHub
         {
             switch (h.B.Kind)
             {
-                case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) { Native.Key(h.B.Keys[i], false); if (i > 0 && h.Gap > 0) Thread.Sleep(h.Gap); } break;
+                case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) { Native.Key(h.B.Keys[i], false); if (i > 0 && h.Gap > 0) Pause(h.Gap); } break;
                 case Kind.Mouse: if (int.TryParse(h.B.Value, out int n)) Native.Button(n, false); break;
                 case Kind.Shift: if (Interlocked.Decrement(ref shift) == 0) ShiftChanged?.Invoke(false); break;
                 case Kind.Precision: precision = 0; ApplySpeed(); break;
             }
         }
+        static void Pause(int ms) { Native.Precise(true); Thread.Sleep(ms); Native.Precise(false); }
 
         void Play(string control, Macro m, ManualResetEvent released)
         {
@@ -121,7 +122,7 @@ namespace MCHub
             var cts = new CancellationTokenSource(); running[control] = cts; var t = cts.Token;
             new Thread(() =>
             {
-                var down = new List<(bool key, int code)>();
+                var down = new List<(bool key, int code)>(); Native.Precise(true); // its pauses are exact to the millisecond
                 Try(() =>
                 {
                     switch (m.Mode)
@@ -143,7 +144,7 @@ namespace MCHub
                 });
                 // Whatever the macro left pressed is let go, so a stopped macro can never leave Ctrl stuck.
                 for (int i = down.Count - 1; i >= 0; i--) if (down[i].key) Native.Key(down[i].code, false); else Native.Button(down[i].code, false);
-                running.TryRemove(control, out _);
+                running.TryRemove(control, out _); Native.Precise(false);
             }) { IsBackground = true, Name = "macro " + m.Name }.Start();
         }
         static void Wait(int ms, CancellationToken t, ManualResetEvent stop)

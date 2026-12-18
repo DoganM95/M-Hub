@@ -24,7 +24,9 @@ namespace MCHub
 
         class Event { public string Signal; public bool Down; public int Delta; public long At; public bool Ours; }
         readonly Engine engine; readonly bool test; Dispatcher disp; HwndSource window; DispatcherTimer timer, poll; IntPtr front;
-        IntPtr hook, fgHook; HookProc hookProc; WinEventProc fgProc; volatile bool closing;
+        IntPtr hook, fgHook; HookProc hookProc; WinEventProc fgProc; volatile bool closing, listening; // listening: the vendor channel is open
+        readonly AutoResetEvent wake = new AutoResetEvent(false); // the vendor channel should be tried again
+        readonly byte[] report = new byte[64]; static readonly int Head = 8 + 2 * IntPtr.Size; // a raw mouse report and the size of its header
         readonly List<Event> waiting = new List<Event>(), early = new List<Event>();
         readonly Dictionary<string, int> blocked = new Dictionary<string, int>(); readonly HashSet<string> passedOn = new HashSet<string>(); // counted, as two mice can hold the same button
         readonly Dictionary<IntPtr, bool> ours = new Dictionary<IntPtr, bool>(); uint lastRaw; readonly Action onDevice;
@@ -48,12 +50,12 @@ namespace MCHub
             if (error != null) throw new InvalidOperationException("Could not listen to the mouse: " + error.Message, error);
             new Thread(ReadVendorChannel) { IsBackground = true, Name = "vendor channel" }.Start();
             engine.ProfileChanged += _ => { UpdateHook(); SendDpi(); }; UpdateHook();
-            onDevice = () => disp.BeginInvoke(new Action(ours.Clear)); Device.Changed += onDevice; // another device is shown: which mouse is ours is asked again
+            onDevice = () => { disp.BeginInvoke(new Action(ours.Clear)); wake.Set(); }; Device.Changed += onDevice; // another device is shown: which mouse is ours is asked again
         }
 
         void Setup()
         {
-            disp = Dispatcher.CurrentDispatcher;
+            disp = Dispatcher.CurrentDispatcher; disp.UnhandledException += (s, x) => { x.Handled = true; App.Log("Input: " + x.Exception); }; // a mistake costs one event, never the mouse
             window = new HwndSource(new HwndSourceParameters("M Hub input") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); window.AddHook(WndProc);
             if (!RegisterRawInputDevices(new[] { new RID { page = 1, usage = 2, flags = 0x100, hwnd = window.Handle } }, 1, Marshal.SizeOf(typeof(RID)))) throw new Win32Exception();
             hookProc = OnHook; fgProc = OnForeground;
@@ -74,6 +76,8 @@ namespace MCHub
 
         IntPtr OnHook(int code, IntPtr w, IntPtr l)
         {
+          try
+          {
             int msg = (int)w;
             if (code != 0 || msg == 0x200) return CallNextHookEx(hook, code, w, l);
             var s = Marshal.PtrToStructure<MSLL>(l);
@@ -106,45 +110,44 @@ namespace MCHub
             if (i >= 0) { e.Ours = early[i].Ours; early.RemoveAt(i); disp.BeginInvoke(DispatcherPriority.Send, new Action(() => Settle(e))); }
             else { waiting.Add(e); timer.Start(); }
             return new IntPtr(1);
+          }
+          catch (Exception x) { ThreadPool.QueueUserWorkItem(_ => App.Log("Mouse hook: " + x)); return CallNextHookEx(hook, code, w, l); } // a mistake here lets the click through; thrown on, it would end M Hub
         }
 
         IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
             if (msg != 0xFF) return IntPtr.Zero;
-            int head = Marshal.SizeOf(typeof(RAWHEADER)), size = 0; GetRawInputData(l, 0x10000003, IntPtr.Zero, ref size, head);
-            if (size <= 0 || size > 4096) return IntPtr.Zero;
-            var buf = Marshal.AllocHGlobal(size);
-            try
+            // This runs for every movement of every mouse, so the report is read into one buffer, with nothing allocated.
+            int size = report.Length; if (GetRawInputData(l, 0x10000003, report, ref size, Head) < Head + 24 || BitConverter.ToInt32(report, 0) != 0) return IntPtr.Zero;
+            var device = new IntPtr(IntPtr.Size == 8 ? BitConverter.ToInt64(report, 8) : BitConverter.ToInt32(report, 8));
+            int buttons = BitConverter.ToUInt16(report, Head + 4), data = BitConverter.ToInt16(report, Head + 6); uint raw = BitConverter.ToUInt32(report, Head + 8), extra = BitConverter.ToUInt32(report, Head + 20);
+            bool plain = buttons == 0 && raw == 0 && lastRaw == 0; // plain movement
+            if (plain && listening) return IntPtr.Zero;
+            bool mine;
+            if (device == IntPtr.Zero)
             {
-                if (GetRawInputData(l, 0x10000003, buf, ref size, head) != size) return IntPtr.Zero;
-                var hd = Marshal.PtrToStructure<RAWHEADER>(buf); if (hd.type != 0) return IntPtr.Zero;
-                var m = Marshal.PtrToStructure<RAWMOUSE>(buf + head);
-                if (m.buttons == 0 && m.raw == 0 && lastRaw == 0) return IntPtr.Zero; // plain movement
-                bool mine;
-                if (hd.device == IntPtr.Zero)
-                {
-                    if (!test || (m.extra != (uint)TestOurs && m.extra != (uint)TestOther)) return IntPtr.Zero;
-                    mine = m.extra == (uint)TestOurs;
-                }
-                else if (!ours.TryGetValue(hd.device, out mine))
-                {
-                    var n = new StringBuilder(512); int len = n.Capacity; GetRawInputDeviceInfo(hd.device, 0x20000007, n, ref len);
-                    ours[hd.device] = mine = Device.Active.Matches(n.ToString());
-                }
-                for (int b = 0; b < 5; b++)
-                {
-                    if ((m.buttons & (1 << (b * 2))) != 0) Raw("b" + (b + 1), true, 0, mine);
-                    if ((m.buttons & (2 << (b * 2))) != 0) Raw("b" + (b + 1), false, 0, mine);
-                }
-                if ((m.buttons & 0x400) != 0) Raw(m.data > 0 ? "w+" : "w-", true, m.data, mine);
-                if ((m.buttons & 0x800) != 0) Raw(m.data > 0 ? "hw+" : "hw-", true, m.data, mine);
-                if (mine)
-                {
-                    for (int b = 5; b < 32; b++) { uint bit = 1u << b; if (((m.raw ^ lastRaw) & bit) != 0) Direct("b" + (b + 1), (m.raw & bit) != 0, "raw " + m.raw.ToString("X")); }
-                    lastRaw = m.raw;
-                }
+                if (!test || (extra != (uint)TestOurs && extra != (uint)TestOther)) return IntPtr.Zero;
+                mine = extra == (uint)TestOurs;
             }
-            finally { Marshal.FreeHGlobal(buf); }
+            else if (!ours.TryGetValue(device, out mine))
+            {
+                var n = new StringBuilder(512); int len = n.Capacity; GetRawInputDeviceInfo(device, 0x20000007, n, ref len);
+                ours[device] = mine = Device.Active.Matches(n.ToString());
+            }
+            if (mine && !listening && Device.Active.VendorChannel != "") wake.Set(); // the mouse is back from sleep or was just connected
+            if (plain) return IntPtr.Zero;
+            for (int b = 0; b < 5; b++)
+            {
+                if ((buttons & (1 << (b * 2))) != 0) Raw("b" + (b + 1), true, 0, mine);
+                if ((buttons & (2 << (b * 2))) != 0) Raw("b" + (b + 1), false, 0, mine);
+            }
+            if ((buttons & 0x400) != 0) Raw(data > 0 ? "w+" : "w-", true, data, mine);
+            if ((buttons & 0x800) != 0) Raw(data > 0 ? "hw+" : "hw-", true, data, mine);
+            if (mine)
+            {
+                for (int b = 5; b < 32; b++) { uint bit = 1u << b; if (((raw ^ lastRaw) & bit) != 0) Direct("b" + (b + 1), (raw & bit) != 0, "raw " + raw.ToString("X")); }
+                lastRaw = raw;
+            }
             return IntPtr.Zero;
         }
 
@@ -190,7 +193,7 @@ namespace MCHub
                     if (path != null) using (var f = CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
                         if (!f.IsInvalid) using (var s = new FileStream(f, FileAccess.Read, 1))
                         {
-                            if (!test) Filter.Send(); // the mouse has just (re)connected, and the driver starts without a DPI
+                            listening = true; if (!test) Filter.Send(); // the mouse has just (re)connected, and the driver starts without a DPI
                             byte[] b = new byte[10], last = new byte[10]; int n, held = 0;
                             while (!closing && (n = s.Read(b, 0, b.Length)) > 0 && dev == Device.Active)
                             {
@@ -203,7 +206,10 @@ namespace MCHub
                         }
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is OperationCanceledException) { } // asleep or out of range
-                Thread.Sleep(3000);
+                finally { listening = false; }
+                // While the mouse sleeps or is away, this looks again every 3 seconds. The first report it sends when it is back, or another device
+                // being shown, cuts the wait short, so the extra buttons and DPI work at once. At most once a second, whatever happens.
+                Thread.Sleep(1000); wake.Reset(); wake.WaitOne(2000);
             }
         }
 
@@ -226,7 +232,7 @@ namespace MCHub
 
         public void Dispose()
         {
-            closing = true; Device.Changed -= onDevice; if (!test && Filter.Dpi != 0) { Filter.Dpi = 0; Filter.Send(); } // back to the sensor's own
+            closing = true; wake.Set(); Device.Changed -= onDevice; if (!test && Filter.Dpi != 0) { Filter.Dpi = 0; Filter.Send(); } // back to the sensor's own
             disp.Invoke(() => { if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); UnhookWinEvent(fgHook); timer.Stop(); poll.Stop(); window.Dispose(); });
             disp.InvokeShutdown();
         }

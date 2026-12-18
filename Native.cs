@@ -28,8 +28,6 @@ namespace MCHub
         [StructLayout(LayoutKind.Sequential)] public struct MSLL { public int x, y; public int data; public uint flags, time; public IntPtr extra; }
         [StructLayout(LayoutKind.Sequential)] public struct KBDLL { public int vk, scan, flags, time; public IntPtr extra; }
         [StructLayout(LayoutKind.Sequential)] public struct RID { public ushort page, usage; public uint flags; public IntPtr hwnd; }
-        [StructLayout(LayoutKind.Sequential)] public struct RAWHEADER { public uint type, size; public IntPtr device, w; }
-        [StructLayout(LayoutKind.Sequential)] public struct RAWMOUSE { public ushort flags, pad, buttons; public short data; public uint raw; public int x, y; public uint extra; }
         [StructLayout(LayoutKind.Sequential)] public struct DEVINFO { public int size; public Guid cls; public int inst; public IntPtr r; }
         [StructLayout(LayoutKind.Sequential)] public struct DEVIF { public int size; public Guid cls; public int flags; public IntPtr r; }
         [StructLayout(LayoutKind.Sequential)] public struct PROPKEY { public Guid fmt; public int pid; public PROPKEY(string g, int p) { fmt = new Guid(g); pid = p; } }
@@ -41,7 +39,7 @@ namespace MCHub
         [DllImport("user32")] public static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
         [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string n);
         [DllImport("user32", SetLastError = true)] public static extern bool RegisterRawInputDevices(RID[] r, uint n, int size);
-        [DllImport("user32")] public static extern int GetRawInputData(IntPtr h, uint cmd, IntPtr data, ref int size, int header);
+        [DllImport("user32")] public static extern int GetRawInputData(IntPtr h, uint cmd, byte[] data, ref int size, int header);
         [DllImport("user32", CharSet = CharSet.Unicode)] public static extern int GetRawInputDeviceInfo(IntPtr h, uint cmd, StringBuilder s, ref int size);
         [DllImport("user32")] public static extern IntPtr SetWinEventHook(uint a, uint b, IntPtr mod, WinEventProc p, uint pid, uint tid, uint flags);
         [DllImport("user32")] public static extern bool UnhookWinEvent(IntPtr h);
@@ -52,7 +50,8 @@ namespace MCHub
         [DllImport("kernel32")] public static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
         [DllImport("kernel32", CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref int n);
         [DllImport("kernel32")] public static extern bool CloseHandle(IntPtr h);
-        [DllImport("winmm")] public static extern uint timeBeginPeriod(uint ms);
+        [DllImport("winmm")] static extern uint timeBeginPeriod(uint ms);
+        [DllImport("winmm")] static extern uint timeEndPeriod(uint ms);
         [DllImport("hid")] public static extern void HidD_GetHidGuid(out Guid g);
         [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern IntPtr SetupDiGetClassDevs(IntPtr g, string en, IntPtr h, uint f);
         [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern IntPtr SetupDiGetClassDevs(ref Guid g, string en, IntPtr h, uint f);
@@ -62,6 +61,23 @@ namespace MCHub
         [DllImport("setupapi", CharSet = CharSet.Unicode)] public static extern bool SetupDiGetDeviceProperty(IntPtr s, ref DEVINFO d, ref PROPKEY k, out int type, byte[] buf, int size, out int need, int flags);
         [DllImport("setupapi")] public static extern bool SetupDiDestroyDeviceInfoList(IntPtr s);
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string p, uint a, uint share, IntPtr sec, uint disp, uint f, IntPtr t);
+
+        // ---- staying light ----
+        [StructLayout(LayoutKind.Sequential)] struct THROTTLING { public int version, mask, state; }
+        [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32")] static extern bool SetProcessInformation(IntPtr p, int kind, ref THROTTLING t, int size);
+        [DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
+        /// <summary>Windows ticks its clock every 15.6 ms; while any app asks for 1 ms, the whole PC ticks faster and uses more power. So macros and shortcuts
+        /// ask only while they time their keys, and Windows 11, which ignores the request from an app with no visible window, is told to keep it for M Hub.</summary>
+        public static void KeepTimerPrecision() { var t = new THROTTLING { version = 1, mask = 4 }; try { SetProcessInformation(GetCurrentProcess(), 4, ref t, 12); } catch (EntryPointNotFoundException) { } } // 4: ignore timer resolution; before Windows 8 there is nothing to keep
+        public static void Precise(bool on) { if (on) timeBeginPeriod(1); else timeEndPeriod(1); }
+        /// <summary>Hands everything M Hub isn't using back to Windows: the window's leftovers, and pages that only start-up needed. Whatever is needed again comes back on its own.</summary>
+        public static void Trim()
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1));
+        }
 
         // ---- sending input ----
         static readonly HashSet<int> Extended = new HashSet<int> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2C, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0x6F, 0x90, 0xA3, 0xA5 };
