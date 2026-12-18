@@ -4,7 +4,7 @@
 
 > M Hub is an independent, free project for people who still use their Mad Catz devices. It is not affiliated with, endorsed by or supported by Mad Catz. Mad Catz, M.O.U.S.9 and the names of other devices are trademarks of their owners and are used here only to say which devices M Hub works with.
 
-<p><img src="Devices/MOUS9/top.svg" height="260" alt="M.O.U.S.9 from above"> <img src="Devices/MOUS9/side.svg" height="200" alt="M.O.U.S.9 from the thumb side"></p>
+![M Hub's Buttons page: profiles on the left, the M.O.U.S.9 with each button's assignment in the middle, and the Wing button's shortcut, Alt + F4, on the right](screenshot.png)
 
 ## Install
 
