@@ -50,9 +50,10 @@ namespace MCHub
         {
             if (r.Sha256 != null) using (var h = SHA256.Create())
                 if (!string.Equals(BitConverter.ToString(h.ComputeHash(zip)).Replace("-", ""), r.Sha256, StringComparison.OrdinalIgnoreCase)) return "The download does not match the checksum GitHub lists for it, so it was not installed.";
-            string dir = Path.GetDirectoryName(exe), name = Path.GetFileNameWithoutExtension(exe), fresh = Path.Combine(dir, name + ".new.exe"), old = Path.Combine(dir, name + ".old.exe");
+            string dir = Path.GetDirectoryName(exe), name = Path.GetFileNameWithoutExtension(exe), fresh = Path.Combine(dir, name + ".new.exe"), old = null;
             try
             {
+                old = Aside(dir, name);
                 using (var a = new ZipArchive(new MemoryStream(zip)))
                 {
                     var e = a.Entries.FirstOrDefault(x => x.FullName == "MHub.exe"); if (e == null) return "The release has no MHub.exe in it.";
@@ -60,12 +61,22 @@ namespace MCHub
                 }
                 var info = FileVersionInfo.GetVersionInfo(fresh);
                 if (info.ProductName != "M Hub" || !Version.TryParse(info.FileVersion, out var fv) || Three(fv) != r.Version) { File.Delete(fresh); return "The release holds a different program or version, so it was not installed."; }
-                File.Delete(old); File.Move(exe, old); File.Move(fresh, exe); return null;
+                File.Move(exe, old); File.Move(fresh, exe); return null;
             }
             catch (Exception x) when (x is IOException || x is UnauthorizedAccessException || x is InvalidDataException)
             {
-                try { File.Delete(fresh); if (!File.Exists(exe) && File.Exists(old)) File.Move(old, exe); } catch (Exception y) when (y is IOException || y is UnauthorizedAccessException) { }
+                try { File.Delete(fresh); if (old != null && !File.Exists(exe) && File.Exists(old)) File.Move(old, exe); } catch (Exception y) when (y is IOException || y is UnauthorizedAccessException) { }
                 return "M Hub could not replace its file: " + x.Message;
+            }
+        }
+        /// <summary>A free name for the file being replaced: MHub.old.exe, or MHub.old2.exe and on while an earlier one can't be removed yet,
+        /// because it still runs on another PC that shares the folder, or OneDrive holds it.</summary>
+        static string Aside(string dir, string name)
+        {
+            for (int i = 1; ; i++)
+            {
+                var p = Path.Combine(dir, name + ".old" + (i > 1 ? i.ToString() : "") + ".exe");
+                try { File.Delete(p); return p; } catch (Exception x) when ((x is IOException || x is UnauthorizedAccessException) && i < 9) { }
             }
         }
 
@@ -93,11 +104,15 @@ namespace MCHub
             finally { Busy = false; Changed?.Invoke(); }
         }
 
-        /// <summary>Deletes the copy the last update replaced, once it has ended.</summary>
+        /// <summary>Deletes the copies earlier updates replaced, once they have ended. One still running on another PC stays until a later start.</summary>
         public static void CleanUp() => Task.Run(async () =>
         {
-            var old = Path.Combine(Path.GetDirectoryName(Exe), Path.GetFileNameWithoutExtension(Exe) + ".old.exe");
-            for (int i = 0; i < 30 && File.Exists(old); i++) try { File.Delete(old); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { await Task.Delay(1000); }
+            for (int i = 0; i < 30; i++)
+            {
+                var left = Directory.GetFiles(Path.GetDirectoryName(Exe), Path.GetFileNameWithoutExtension(Exe) + ".old*.exe");
+                foreach (var f in left) try { File.Delete(f); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { }
+                if (!left.Any(File.Exists)) return; await Task.Delay(1000);
+            }
         });
     }
 }

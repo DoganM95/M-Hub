@@ -83,6 +83,11 @@ namespace MCHub
                 Check("an update with another version inside is refused", Updater.Install(zip, new Updater.Release { Version = new Version(Updater.Mine.Major, Updater.Mine.Minor, Updater.Mine.Build + 1), Sha256 = sha }, exe) != null && File.ReadAllText(exe) == "old" && !File.Exists(Path.Combine(up, "MHub.new.exe")));
                 var problem = Updater.Install(zip, new Updater.Release { Version = Updater.Mine, Sha256 = sha }, exe);
                 Check("an update takes the exe's place and keeps the replaced one aside", problem == null && new FileInfo(exe).Length == new FileInfo(Updater.Exe).Length && File.ReadAllText(Path.Combine(up, "MHub.old.exe")) == "old", problem ?? "");
+                using (File.Open(Path.Combine(up, "MHub.old.exe"), FileMode.Open, FileAccess.Read, FileShare.Read)) // still running on another PC that shares the folder, or held by OneDrive
+                {
+                    problem = Updater.Install(zip, new Updater.Release { Version = Updater.Mine, Sha256 = sha }, exe);
+                    Check("an update still works while the file the last one replaced can't be removed", problem == null && File.Exists(Path.Combine(up, "MHub.old2.exe")) && new FileInfo(exe).Length == new FileInfo(Updater.Exe).Length, problem ?? "");
+                }
             }
             finally { try { Directory.Delete(up, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             foreach (var d in Device.All) { var p = d.CheckDrawings(out _); Check(d.Id + ": drawings match device.json", p.Count == 0, string.Join("; ", p)); }
