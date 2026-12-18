@@ -17,6 +17,7 @@ namespace MCHub
         readonly ConcurrentDictionary<string, CancellationTokenSource> running = new ConcurrentDictionary<string, CancellationTokenSource>(); // macro per control
         volatile Config cfg; volatile Profile current; volatile bool paused; volatile int precision, nudge; int shift; // nudge: steps added by "Pointer faster" and "Pointer slower" until the profile changes
         public event Action<Profile> ProfileChanged;
+        public event Action<bool> ShiftChanged; // a Shift layer button went down (true) or the last one held came up
         public event Action<string> Failed;
         public Profile Current => current;
 
@@ -93,7 +94,7 @@ namespace MCHub
                     break;
                 case Kind.Text: Native.Type(b.Value); break;
                 case Kind.Launch: ThreadPool.QueueUserWorkItem(_ => Try(() => Open(b.Value))); break; // a slow start must not hold up clicks
-                case Kind.Shift: Interlocked.Increment(ref shift); break;
+                case Kind.Shift: if (Interlocked.Increment(ref shift) == 1) ShiftChanged?.Invoke(true); break;
                 case Kind.Precision: precision = int.TryParse(b.Value, out int s) && s >= 1 && s <= 20 ? s : 3; ApplySpeed(); break;
                 case Kind.Profile:
                     var list = cfg.Profiles; int at = list.FindIndex(p => p.Id == current.Id);
@@ -108,7 +109,7 @@ namespace MCHub
             {
                 case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) { Native.Key(h.B.Keys[i], false); if (i > 0 && h.Gap > 0) Thread.Sleep(h.Gap); } break;
                 case Kind.Mouse: if (int.TryParse(h.B.Value, out int n)) Native.Button(n, false); break;
-                case Kind.Shift: Interlocked.Decrement(ref shift); break;
+                case Kind.Shift: if (Interlocked.Decrement(ref shift) == 0) ShiftChanged?.Invoke(false); break;
                 case Kind.Precision: precision = 0; ApplySpeed(); break;
             }
         }

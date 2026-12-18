@@ -26,7 +26,7 @@ namespace MCHub
         // Lists and the drawing are rebuilt a moment after an edit and never while a mouse button is down. Rebuilding at once would remove the very thing that is being clicked.
         readonly DispatcherTimer refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }, statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        readonly Action<Profile> onProfile; readonly Action<string, bool, string> onSignal; readonly Action onDevice;
+        readonly Action<Profile> onProfile; readonly Action<string, bool, string> onSignal; readonly Action onDevice; readonly Action<bool> onShift;
 
         [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
 
@@ -35,10 +35,11 @@ namespace MCHub
             app = a; InitializeComponent(); VersionText.Text = "MC Hub " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3); profile = Cfg.Profiles.FirstOrDefault(p => p.Id == app.Engine.Current.Id) ?? Cfg.Default;
             onProfile = p => Dispatcher.BeginInvoke(new Action(refresh.Start)); onSignal = (s, d, x) => Dispatcher.BeginInvoke(new Action(() => CheckSignal(s, d, x)));
             app.Engine.ProfileChanged += onProfile; app.Input.Signal += onSignal;
+            onShift = on => Dispatcher.BeginInvoke(new Action(() => ShowShift(on))); app.Engine.ShiftChanged += onShift;
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
             statusTimer.Tick += (s, e) => UpdateStatus(); statusTimer.Start(); UpdateStatus();
             Deactivated += (s, e) => StopRecording(); // the recorder holds back every key, so it must never outlive our focus
-            Closed += (s, e) => { StopRecording(); EndCheck(); statusTimer.Stop(); app.Engine.ProfileChanged -= onProfile; app.Input.Signal -= onSignal; Device.Changed -= onDevice; };
+            Closed += (s, e) => { StopRecording(); EndCheck(); statusTimer.Stop(); app.Engine.ProfileChanged -= onProfile; app.Input.Signal -= onSignal; app.Engine.ShiftChanged -= onShift; Device.Changed -= onDevice; };
             SourceInitialized += (s, e) => { int on = 1, black = 0; var h = new WindowInteropHelper(this).Handle; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref black, 4);
                 HwndSource.FromHwnd(h).AddHook((IntPtr w, int m, IntPtr wp, IntPtr lp, ref bool done) => { if (m == 0x1A) Dispatcher.BeginInvoke(new Action(HoverChanged)); return IntPtr.Zero; }); }; // 0x1A: a Windows setting changed. Dark title bar, black on Windows 11
             StateChanged += (s, e) => { bool max = WindowState == WindowState.Maximized; Frame.Margin = new Thickness(max ? 8 : 0); MaxButton.Content = max ? "\uE923" : "\uE922"; }; // a maximised window reaches 8 units past the screen edge
@@ -260,6 +261,14 @@ namespace MCHub
                 if (apps.Count == 0) list.Items.Add(new ListBoxItem { Content = T("No apps found. Use Browse.", 13, "Muted"), IsEnabled = false }); Filter();
             }
             Load();
+        }
+        // While a Shift layer button is held, the window shows that layer, and goes back to the one shown before when it's let go.
+        bool? layerBefore;
+        void ShowShift(bool on)
+        {
+            if (recorder != null) return; // never cut a key recording short
+            if (on) { layerBefore ??= LayerShift.IsChecked == true; LayerShift.IsChecked = true; }
+            else if (layerBefore is bool was) { layerBefore = null; (was ? LayerShift : LayerNormal).IsChecked = true; }
         }
         void LayerPicked(object s, RoutedEventArgs e) { if (Stage == null || app == null) return; StopRecording(); Draw(); FillEditor(); }
         Dictionary<string, Binding> Layer => LayerShift.IsChecked == true ? profile.Shift : profile.Buttons;
