@@ -262,7 +262,8 @@ namespace MCHub
             }
             Load();
         }
-        // While a Shift layer button is held, the window shows that layer, and goes back to the one shown before when it's let go.
+        // While a Shift layer button is held, the window shows that layer, and goes back to the one shown before when it's let go,
+        // unless a part of the mouse was picked meanwhile: that was picked to edit its shifted action, so the Shift layer stays.
         bool? layerBefore;
         void ShowShift(bool on)
         {
@@ -311,7 +312,7 @@ namespace MCHub
         }
         void PickControl(string id)
         {
-            StopRecording(); control = id; int v = Device.Active.Views.IndexOf(Device.Active.ViewOf(id));
+            StopRecording(); control = id; if (layerBefore != null) layerBefore = true; int v = Device.Active.Views.IndexOf(Device.Active.ViewOf(id));
             if (v != view) ((RadioButton)ViewTiles.Children[v]).IsChecked = true; else Draw(); // show the view that has its label
             FillEditor();
         }

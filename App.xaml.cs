@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.15.4")]
+[assembly: System.Reflection.AssemblyVersion("0.15.5")]
 [assembly: System.Reflection.AssemblyTitle("MC Hub")]
 [assembly: System.Reflection.AssemblyProduct("MC Hub")]
 
