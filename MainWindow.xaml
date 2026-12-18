@@ -27,6 +27,7 @@
           <Button Style="{StaticResource Caption}" Content="&#xE8BB;" Tag="#C42B1C" AutomationProperties.Name="Close" Click="CloseClicked"/></StackPanel>
       </StackPanel>
     </Grid>
+    <TextBlock x:Name="VersionText" DockPanel.Dock="Bottom" FontSize="11.5" Foreground="{StaticResource Muted}" Margin="28,-6,0,10"/>
     <Grid>
       <Grid x:Name="PageProfiles">
         <Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition/><ColumnDefinition Width="356"/></Grid.ColumnDefinitions>

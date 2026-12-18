@@ -32,7 +32,7 @@ namespace MCHub
 
         public MainWindow(App a)
         {
-            app = a; InitializeComponent(); profile = Cfg.Profiles.FirstOrDefault(p => p.Id == app.Engine.Current.Id) ?? Cfg.Default;
+            app = a; InitializeComponent(); VersionText.Text = "MC Hub " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3); profile = Cfg.Profiles.FirstOrDefault(p => p.Id == app.Engine.Current.Id) ?? Cfg.Default;
             onProfile = p => Dispatcher.BeginInvoke(new Action(refresh.Start)); onSignal = (s, d, x) => Dispatcher.BeginInvoke(new Action(() => CheckSignal(s, d, x)));
             app.Engine.ProfileChanged += onProfile; app.Input.Signal += onSignal;
             toastTimer.Tick += (s, e) => { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
@@ -571,7 +571,6 @@ namespace MCHub
             OnToggle(run, () => { if (run.IsChecked == true) Autostart.Enable(); else if (Autostart.Command != null) Autostart.Disable(); ShowEntry(); }); ShowEntry(); Add(Row(run)); Add(entry); Add(Pad(Row(remove)));
             if (App.IsAdmin) Add(T("Running as administrator, so assignments also work in apps that do.", 12, "Muted", false, 14));
             else { Add(T("Apps that run as administrator, such as Task Manager and some games, only get your assignments if MC Hub does too.", 12, "Muted", false, 14)); Add(Pad(Btn("Restart as administrator", () => { if (!app.RestartAsAdmin()) Say("MC Hub was not restarted."); }))); }
-            SettingsPanel.Children.Add(T("MC Hub " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3), 12, "Muted", false, 4));
         }
         async void Restore(FileInfo f)
         {
