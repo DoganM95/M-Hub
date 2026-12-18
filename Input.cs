@@ -189,10 +189,11 @@ namespace MCHub
                     if (path != null) using (var f = CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
                         if (!f.IsInvalid) using (var s = new FileStream(f, FileAccess.Read, 1))
                         {
-                            byte[] b = new byte[10], last = new byte[10]; int n;
+                            byte[] b = new byte[10], last = new byte[10]; int n, held = 0;
                             while (!closing && (n = s.Read(b, 0, b.Length)) > 0 && dev == Device.Active)
                             {
                                 var hex = BitConverter.ToString(b, 0, n);
+                                if (Copied(b, n, ref held) is var copy && copy != null) { foreach (var (sig, down) in copy) disp.BeginInvoke(new Action(() => Direct(sig, down, hex))); continue; }
                                 for (int i = 1; i < n; i++) for (int bit = 0; bit < 8; bit++)
                                     if (((b[i] ^ last[i]) >> bit & 1) != 0) { string sig = $"v{i}.{bit}"; bool down = (b[i] >> bit & 1) != 0; disp.BeginInvoke(new Action(() => Direct(sig, down, hex))); }
                                 Array.Copy(b, last, n);
@@ -202,6 +203,15 @@ namespace MCHub
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is OperationCanceledException) { } // asleep or out of range
                 Thread.Sleep(3000);
             }
+        }
+
+        /// <summary>MCHubFilter's copy of the mouse report (F2 'M' then report F1): the buttons 6-12 that changed since held, which Windows drops. null for any other report.</summary>
+        public static List<(string sig, bool down)> Copied(byte[] b, int n, ref int held)
+        {
+            if (n != 10 || b[1] != 'M') return null;
+            int now = (b[2] | b[3] << 8) & 0xFFF, changed = now ^ held; held = now; var r = new List<(string, bool)>();
+            for (int i = 5; i < 12; i++) if ((changed >> i & 1) != 0) r.Add(("b" + (i + 1), (now >> i & 1) != 0));
+            return r;
         }
 
         void OnForeground(IntPtr h, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time) => Report(hwnd);

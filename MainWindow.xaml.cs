@@ -153,8 +153,16 @@ namespace MCHub
         {
             var paths = await Task.Run(() => Native.HidPaths()); Device.Use(Cfg, paths); var d = Device.Active; // follows a device that is plugged in or paired
             var (on, battery) = await Task.Run(() => Native.MouseStatus(d, paths));
+            FilterHint.Visibility = on && Filter.For(d) && !Filter.Installed ? Visibility.Visible : Visibility.Collapsed;
             StatusDot.Fill = B(on ? "Good" : "Muted"); StatusText.Text = d.Name; StatusText.Foreground = B(on ? "Text" : "Muted"); Status.ToolTip = on ? "Connected" : "Not connected"; bool power = on && battery >= 0;
             BatteryText.Text = power ? battery + "%" : on ? "" : "Not connected"; BatteryIcon.Text = power ? (battery >= 95 ? "\uE83F" : ((char)(0xE850 + battery / 10)).ToString()) : ""; BatteryIcon.Foreground = B(power && battery < 20 ? "Accent" : "Muted");
+        }
+        void SetUpFilter(object s, RoutedEventArgs e) => ChangeFilter(true);
+        async void ChangeFilter(bool install)
+        {
+            var problem = await Task.Run(() => Filter.Elevate(install));
+            Say(problem ?? (install ? "Extra buttons set up. Press one to try it." : "Removed. The mouse uses only Windows' own driver again."));
+            UpdateStatus(); if (PageSettings.Visibility == Visibility.Visible) FillSettings();
         }
         static void OnToggle(CheckBox c, Action a) { c.Checked += (s, e) => a(); c.Unchecked += (s, e) => a(); }
         void AutoSwitchChanged(object s, RoutedEventArgs e) { if (Cfg.AutoSwitch == (AutoSwitch.IsChecked == true)) return; Cfg.AutoSwitch = !Cfg.AutoSwitch; app.Changed(); if (Cfg.AutoSwitch) app.Input.CheckForeground(); }
@@ -540,6 +548,12 @@ namespace MCHub
             Section("Device", "MC Hub shows and listens to one Mad Catz device at a time, and switches to one that is connected by itself. More devices come through pull requests: see CONTRIBUTING.md in the MC-Hub repository.");
             Add(Pick(Device.All.Select(d => (d.Name, d)), Device.Active, d => Dispatcher.BeginInvoke(new Action(() => { Device.Select(d, Cfg); app.Changed(); }))));
             if (Device.Problems.Count > 0) Add(T("These device files could not be used:\n" + string.Join("\n", Device.Problems), 12, "Accent", false, 12));
+            if (Filter.For(Device.Active))
+            {
+                bool set = Filter.Installed;
+                Section("Extra buttons", "Windows passes on only five mouse buttons. A small MC Hub driver on the mouse's Bluetooth connection hands MC Hub the other seven. It is set up once per PC, as administrator. Remove leaves only Windows' own driver.");
+                Add(T(set ? "Set up on this PC." : "Not set up on this PC yet. Connect the mouse first.", 13.5)); Add(Pad(Row(Btn(set ? "Remove" : "Set up", () => ChangeFilter(!set), set ? "Quiet" : "Primary"))));
+            }
             Section("Settings folder", "Everything MC Hub saves is in this folder. Move it as a whole, or update by unpacking a new version into it after exiting MC Hub from the icon next to the clock.");
             Add(T(!Store.Fallback ? Store.Dir : Store.Dir + "\nThe folder of MCHub.exe can't be written to, so settings are kept here instead.", 13.5)); Add(Pad(Row(Btn("Open folder", () => Process.Start("explorer.exe", "\"" + Store.Dir + "\"")?.Dispose()))));
             Section("Startup", "Closing the window keeps MC Hub running next to the clock. Switching startup off keeps the entry, switched off as in Task Manager. Remove deletes it from the registry.");

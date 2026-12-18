@@ -58,6 +58,10 @@ namespace MCHub
         static void Devices()
         {
             Check("device files load", Device.Problems.Count == 0, string.Join("; ", Device.Problems));
+            int held = 0; byte[] R(int bits) => new byte[] { 0xF2, (byte)'M', (byte)bits, (byte)(bits >> 8), 5, 0, 0xFB, 0xFF, 0, 0 }; string C(byte[] r) => Input.Copied(r, 10, ref held) is var c && c != null ? string.Join(" ", c) : "none";
+            var copies = new[] { C(R(0x021)), C(R(0x801)), C(R(0x801)), C(new byte[] { 0xF2, 0, 0, 0, 0, 1, 0, 0, 0, 0 }) };
+            Check("filter copies give buttons 6-12 once each", string.Join(" | ", copies) == "(b6, True) | (b6, False) (b12, True) |  | none", string.Join(" | ", copies));
+            Check("filter package is built in", new[] { "MCHubFilter.dll", "mchubfilter.inf", "mchubfilter.cat", "mchub-driver.cer" }.All(f => typeof(Filter).Assembly.GetManifestResourceInfo("Driver/" + f) != null));
             foreach (var d in Device.All) { var p = d.CheckDrawings(out _); Check(d.Id + ": drawings match device.json", p.Count == 0, string.Join("; ", p)); }
             string Try(string json)
             {

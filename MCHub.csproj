@@ -28,6 +28,8 @@
     <Resource Include="MCHub.ico" /><None Include="app.manifest" />
     <!-- every device folder is built in; Device.cs reads them as Devices/<id>/<file> -->
     <EmbeddedResource Include="Devices\**\*"><LogicalName>Devices/%(RecursiveDir)%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <!-- the signed extra-button filter; Filter.cs installs it -->
+    <EmbeddedResource Include="Driver\MCHubFilter.dll;Driver\mchubfilter.inf;Driver\mchubfilter.cat;Driver\mchub-driver.cer"><LogicalName>Driver/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

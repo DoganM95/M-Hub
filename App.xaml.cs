@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.13.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.0")]
 [assembly: System.Reflection.AssemblyTitle("MC Hub")]
 [assembly: System.Reflection.AssemblyProduct("MC Hub")]
 
@@ -26,6 +26,7 @@ namespace MCHub
         {
             base.OnStartup(e);
             string Arg(string n) { int i = Array.IndexOf(e.Args, n); return i >= 0 && i + 1 < e.Args.Length ? e.Args[i + 1] : null; }
+            if (Arg("--filter") is string f) { Shutdown(Filter.Run(f == "install")); return; } // started as administrator by Filter.Elevate
             if (Arg("--data") is string dir) Store.Dir = Path.GetFullPath(dir); else { CloseMouse9(); Store.Init(); Autostart.Repoint(); }
             if (Arg("--selftest") is string report) { Shutdown(SelfTest.Run(report, Arg("--old"))); return; }
 

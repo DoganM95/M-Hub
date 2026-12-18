@@ -1,0 +1,67 @@
+; MC Hub extra buttons for the Mad Catz M.O.U.S.9 over Bluetooth LE.
+; Installs Windows' own HID-over-GATT driver exactly as hidbthle.inf does, with MCHubFilter (user mode) on top of it.
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %Provider%
+CatalogFile = mchubfilter.cat
+DriverVer   = 12/18/2026,1.0.0.0
+PnpLockdown = 1
+
+[SourceDisksNames]
+1 = %Disk%
+
+[SourceDisksFiles]
+MCHubFilter.dll = 1
+
+[DestinationDirs]
+FilterCopy = 13
+
+[Manufacturer]
+%Provider% = Models, NTamd64.10.0...17134
+
+[Models.NTamd64.10.0...17134]
+%Device% = Filter, BTHLEDevice\{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&010738_PID&1715
+
+[Filter.NT]
+CopyFiles = FilterCopy
+
+[FilterCopy]
+MCHubFilter.dll
+
+[Filter.NT.hw]
+Include = hidbthle.inf
+Needs   = HidBthLE.NT.hw
+
+[Filter.NT.CoInstallers]
+Include = hidbthle.inf
+Needs   = HidBthLE.NT.CoInstallers
+
+[Filter.NT.Services]
+Include = hidbthle.inf
+Needs   = HidBthLE.NT.Services
+
+[Filter.NT.Wdf]
+UmdfService                = HidOverGatt, HidOverGatt_Install
+UmdfService                = MCHubFilter, MCHubFilter_Install
+UmdfServiceOrder           = HidOverGatt, MCHubFilter
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfFileObjectPolicy       = AllowNullAndUnknownFileObjects
+UmdfFsContextUsePolicy     = CanUseFsContext2
+UmdfHostPriority           = PriorityHigh
+UmdfMethodNeitherAction    = Copy
+
+[HidOverGatt_Install]
+UmdfLibraryVersion = 2.15.0
+ServiceBinary      = %12%\UMDF\Microsoft.Bluetooth.Profiles.HidOverGatt.dll
+
+[MCHubFilter_Install]
+UmdfLibraryVersion = 2.15.0
+ServiceBinary      = %13%\MCHubFilter.dll
+
+[Strings]
+Provider = "MC Hub"
+Disk     = "MC Hub driver files"
+Device   = "Mad Catz M.O.U.S.9 (with MC Hub extra buttons)"

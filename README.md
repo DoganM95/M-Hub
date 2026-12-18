@@ -27,14 +27,14 @@ Coming from Mouse9, the earlier name of this app: MC Hub copies its settings fro
 - **Old profiles:** imports `.pr0` files from the original Mad Catz software.
 - **Devices:** shows one Mad Catz device at a time and switches to the one that is connected.
 - **Start with Windows:** switching it off keeps the startup entry but turns it off, as Task Manager does. **Remove startup entry** deletes it from the registry.
+- **All 12 buttons of the M.O.U.S.9:** Windows passes on only five mouse buttons. Click **Set up the extra buttons** once per PC, with the mouse connected, and approve the Windows prompt. This adds a small user-mode driver of MC Hub's (in `Driver`) on top of Windows' own Bluetooth mouse driver. It copies the wheel tilts, Centre, Wing, Precision aim and the thumb wheel to MC Hub, and changes nothing else. Secure Boot and Memory Integrity stay on. Settings > Extra buttons removes it again.
 
 Settings and backups are plain text, so don't store passwords in "Type text".
 
 ## Known limits
 
-- Not yet tested with button presses from a real M.O.U.S.9. The self-test uses simulated input.
-- Windows normally passes on only the first five mouse buttons. Whether the others arrive without a driver is still open. **Button check** in the app shows it. Run it at the PC itself, because Remote Desktop does not pass the mouse's signals on.
-- The "WingButton" of the old software is taken to be the black button left of the left click. **Button check** confirms it.
+- **Button check** needs you at the PC itself, because Remote Desktop does not pass the mouse's signals on.
+- The extra-button driver is signed with MC Hub's own certificate. Setting it up adds that certificate to the PC's trusted list. Its private key was deleted right after signing, so nothing else can be signed with it. Remove takes the certificate off again.
 - Apps that run as administrator only get your assignments if MC Hub does too. Settings has a button to restart it that way.
 
 ## Build
@@ -45,3 +45,5 @@ Needs the Visual Studio Build Tools with MSBuild and the .NET Framework 4.7.2 ta
 .\build.ps1         # builds bin\MCHub.exe
 .\build.ps1 -Test   # builds and runs the self-test
 ```
+
+The signed driver files in `Driver` are built into `MCHub.exe` as they are. `Driver\build.ps1` shows how they were made, with the WDK NuGet package `Microsoft.Windows.WDK.x64`. A changed driver needs a new certificate, because the old key no longer exists.
