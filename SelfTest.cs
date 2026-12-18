@@ -109,7 +109,7 @@ namespace MCHub
             Binding Mac(Macro m) => new Binding { Kind = Kind.Macro, Value = m.Id };
 
             Bind(new Binding { Kind = Kind.Keys, Keys = { 0xA2, F13 } }); Check("hook is active once something is remapped", input.HookActive);
-            Back(true, ours); Expect("shortcut goes down in order", "+A2 +7C"); Back(false, ours); Expect("and comes up in reverse", "-7C -A2");
+            Back(true, ours); Thread.Sleep(100); long apart; lock (seen) apart = seen.Count == 2 ? seen[1].at - seen[0].at : -1; Expect("shortcut goes down in order", "+A2 +7C"); Check("a moment apart, as Remote Desktop needs", apart >= 10 && apart <= 40, apart + " ms"); Back(false, ours); Expect("and comes up in reverse", "-7C -A2");
             Back(true, other); Back(false, other); Expect("another mouse keeps its normal Back button", "m20B:1 m20C:1");
             Back(true, ours); Take(); Back(true, other); Back(false, other); Back(false, ours); var mixed = Take(300); Check("shortcut is released even when mice overlap", mixed == "m20B:1 m20C:1 -7C -A2", mixed);
             Bind(new Binding { Kind = Kind.Text, Value = "é😀" }); Back(true, ours); Back(false, ours); var typed = Take(); Check("text types any character", typed.StartsWith("+'é -'é") && typed.Split(' ').Length == 6, typed);

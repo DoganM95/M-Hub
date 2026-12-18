@@ -75,12 +75,14 @@ namespace MCHub
         public void Up(string control) { if (control != null && held.TryRemove(control, out var h)) { h.Released.Set(); Do(() => End(h)); } }
         public void Tap(string control) { Down(control); Up(control); }
 
+        // Remote Desktop loses a modifier that arrives at the same moment as the key it modifies (Alt+F4 became F4), so the keys of a shortcut go a moment apart.
+        const int KeyGap = 15;
         void Start(string control, Held h)
         {
             var b = h.B;
             switch (b.Kind)
             {
-                case Kind.Keys: foreach (var k in b.Keys) Native.Key(k, true); break;
+                case Kind.Keys: for (int i = 0; i < b.Keys.Count; i++) { if (i > 0) Thread.Sleep(KeyGap); Native.Key(b.Keys[i], true); } break;
                 case Kind.Mouse:
                     if (int.TryParse(b.Value, out int n)) Native.Button(n, true);
                     else if (b.Value == "faster" || b.Value == "slower") { nudge = Math.Max(1, Math.Min(20, BaseSpeed + nudge + (b.Value == "faster" ? 1 : -1))) - BaseSpeed; ApplySpeed(); }
@@ -103,7 +105,7 @@ namespace MCHub
         {
             switch (h.B.Kind)
             {
-                case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) Native.Key(h.B.Keys[i], false); break;
+                case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) { Native.Key(h.B.Keys[i], false); if (i > 0) Thread.Sleep(KeyGap); } break;
                 case Kind.Mouse: if (int.TryParse(h.B.Value, out int n)) Native.Button(n, false); break;
                 case Kind.Shift: Interlocked.Decrement(ref shift); break;
                 case Kind.Precision: precision = 0; ApplySpeed(); break;
