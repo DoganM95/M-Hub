@@ -10,7 +10,7 @@ namespace MCHub
     /// <summary>Decides what a control does in the current profile and plays it. Presses run in order on one thread; each macro gets its own.</summary>
     public class Engine : IDisposable
     {
-        class Held { public Binding B; public ManualResetEvent Released = new ManualResetEvent(false); }
+        class Held { public Binding B; public int Gap; public ManualResetEvent Released = new ManualResetEvent(false); }
 
         readonly BlockingCollection<Action> work = new BlockingCollection<Action>();
         readonly ConcurrentDictionary<string, Held> held = new ConcurrentDictionary<string, Held>();
@@ -68,21 +68,22 @@ namespace MCHub
 
         public void Down(string control)
         {
-            var h = new Held { B = Resolve(control) };
+            var h = new Held { B = Resolve(control), Gap = current.KeyGap ? KeyGap : 0 };
             if (h.B.Kind == Kind.Default || !held.TryAdd(control, h)) return;
             Do(() => Start(control, h));
         }
         public void Up(string control) { if (control != null && held.TryRemove(control, out var h)) { h.Released.Set(); Do(() => End(h)); } }
         public void Tap(string control) { Down(control); Up(control); }
 
-        // Remote Desktop loses a modifier that arrives at the same moment as the key it modifies (Alt+F4 became F4), so the keys of a shortcut go a moment apart.
+        // Remote Desktop loses a modifier that arrives at the same moment as the key it modifies (Alt+F4 became F4), so the keys of a shortcut go
+        // a moment apart, unless the profile turns that off for games where every millisecond counts.
         const int KeyGap = 15;
         void Start(string control, Held h)
         {
             var b = h.B;
             switch (b.Kind)
             {
-                case Kind.Keys: for (int i = 0; i < b.Keys.Count; i++) { if (i > 0) Thread.Sleep(KeyGap); Native.Key(b.Keys[i], true); } break;
+                case Kind.Keys: for (int i = 0; i < b.Keys.Count; i++) { if (i > 0 && h.Gap > 0) Thread.Sleep(h.Gap); Native.Key(b.Keys[i], true); } break;
                 case Kind.Mouse:
                     if (int.TryParse(b.Value, out int n)) Native.Button(n, true);
                     else if (b.Value == "faster" || b.Value == "slower") { nudge = Math.Max(1, Math.Min(20, BaseSpeed + nudge + (b.Value == "faster" ? 1 : -1))) - BaseSpeed; ApplySpeed(); }
@@ -105,7 +106,7 @@ namespace MCHub
         {
             switch (h.B.Kind)
             {
-                case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) { Native.Key(h.B.Keys[i], false); if (i > 0) Thread.Sleep(KeyGap); } break;
+                case Kind.Keys: for (int i = h.B.Keys.Count - 1; i >= 0; i--) { Native.Key(h.B.Keys[i], false); if (i > 0 && h.Gap > 0) Thread.Sleep(h.Gap); } break;
                 case Kind.Mouse: if (int.TryParse(h.B.Value, out int n)) Native.Button(n, false); break;
                 case Kind.Shift: Interlocked.Decrement(ref shift); break;
                 case Kind.Precision: precision = 0; ApplySpeed(); break;

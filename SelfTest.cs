@@ -48,6 +48,7 @@ namespace MCHub
             Check("settings survive a restart", Store.Load(out p).Profiles[0].Name == "two" && Store.Load(out p).Profiles[0].Buttons["Back"].Keys[1] == 0x7C);
             File.WriteAllText(Path.Combine(Store.Dir, "config.json"), "{ broken"); c = Store.Load(out p); Check("damaged file falls back to the previous save", c.Profiles[0].Name == "Grüße" && p != null && Directory.GetFiles(Store.Dir, "*.damaged-*").Length == 1, p);
             Check("nonsense values are cleaned", Store.FromJson("{\"Profiles\":[{\"Name\":null,\"PointerSpeed\":99,\"Dpi\":4321,\"Buttons\":{\"Back\":null,\"Nope\":{\"Kind\":2}}},null],\"Macros\":null}").Profiles.Single() is Profile q && q.PointerSpeed == 20 && q.Dpi == 4000 && q.Buttons.Count == 0);
+            Check("profiles saved before the key gap switch keep the gap", Store.FromJson("{\"Profiles\":[{}]}").Profiles[0].KeyGap && !Store.FromJson("{\"Profiles\":[{\"KeyGap\":false}]}").Profiles[0].KeyGap);
             c.BackupFolder = Path.Combine(Store.Dir, "cloud"); var b1 = Store.Backup(c); Check("backup is written", File.Exists(b1)); Check("unchanged setup is not backed up twice", Store.Backup(c) == null);
             File.WriteAllText(Path.Combine(c.BackupFolder, "mine.json"), "x"); var mark = "mchub-" + Environment.MachineName + "-"; File.WriteAllText(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json"), "x");
             for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(c.BackupFolder, $"{mark}20200101-{i:000000}.json"), "x"); c.Profiles[0].Name = "three"; Thread.Sleep(1100); var b2 = Store.Backup(c);
@@ -110,6 +111,7 @@ namespace MCHub
 
             Bind(new Binding { Kind = Kind.Keys, Keys = { 0xA2, F13 } }); Check("hook is active once something is remapped", input.HookActive);
             Back(true, ours); Thread.Sleep(100); long apart; lock (seen) apart = seen.Count == 2 ? seen[1].at - seen[0].at : -1; Expect("shortcut goes down in order", "+A2 +7C"); Check("a moment apart, as Remote Desktop needs", apart >= 10 && apart <= 40, apart + " ms"); Back(false, ours); Expect("and comes up in reverse", "-7C -A2");
+            a.KeyGap = false; e.Load(c); Back(true, ours); Thread.Sleep(100); lock (seen) apart = seen.Count == 2 ? seen[1].at - seen[0].at : -1; Expect("a profile can send them at once, for games", "+A2 +7C"); Check("with no gap", apart >= 0 && apart < 5, apart + " ms"); Back(false, ours); Expect("and still lets go in reverse", "-7C -A2"); a.KeyGap = true; e.Load(c);
             Back(true, other); Back(false, other); Expect("another mouse keeps its normal Back button", "m20B:1 m20C:1");
             Back(true, ours); Take(); Back(true, other); Back(false, other); Back(false, ours); var mixed = Take(300); Check("shortcut is released even when mice overlap", mixed == "m20B:1 m20C:1 -7C -A2", mixed);
             Bind(new Binding { Kind = Kind.Text, Value = "é😀" }); Back(true, ours); Back(false, ours); var typed = Take(); Check("text types any character", typed.StartsWith("+'é -'é") && typed.Split(' ').Length == 6, typed);

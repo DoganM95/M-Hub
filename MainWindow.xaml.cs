@@ -438,6 +438,9 @@ namespace MCHub
                 Add(Label($"DPI (this mouse only)")); Add(Speed(p.Dpi / 50, 0, v => v == 0 ? $"Sensor's own, {Filter.SensorDpi}" : v * 50 + " DPI", v => { p.Dpi = v * 50; Commit(); }, 80));
                 if (!Filter.Current) Add(T(Filter.Installed == null ? "Needs MC Hub's driver: set it up in Settings, under Extra buttons and DPI." : "Needs the newer MC Hub driver: update it in Settings, under Extra buttons and DPI.", 12, "Accent", false, 10));
             }
+            Add(Label("Shortcuts"));
+            var gap = new CheckBox { Content = "Press the keys of a shortcut 15 ms apart", IsChecked = p.KeyGap }; OnToggle(gap, () => { p.KeyGap = gap.IsChecked == true; Commit(); }); Add(Row(gap));
+            Add(T("Remote Desktop needs this, or shortcuts with Alt lose their Alt. Switch it off for games where every millisecond counts.", 12, "Muted", false, 6));
             Add(Label("Manage"));
             var del = Btn("Delete", () => DeleteProfile(p)); del.IsEnabled = Cfg.Profiles.Count > 1; Add(Row(Btn("Duplicate", () => Duplicate(p)), Btn("Export", () => Export(p)), del));
             if (p.Id != Cfg.DefaultProfile) Add(Pad(Btn("Make this the default", () => MakeDefault(p)))); if (Cfg.Profiles.Count == 1) Add(T("Your only profile can't be deleted.", 12, "Muted", false, 10));
