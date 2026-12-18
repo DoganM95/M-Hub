@@ -1,0 +1,2 @@
+# The signed driver package must keep its exact bytes, or its catalog no longer matches.
+Driver/mchubfilter.inf -text
