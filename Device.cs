@@ -10,7 +10,7 @@ namespace MCHub
 {
     /// <summary>
     /// A Mad Catz device: Devices/&lt;Id&gt;/device.json and one drawing per view. CONTRIBUTING.md explains every field.
-    /// Every folder in Devices is built into MCHub.exe. A Devices folder next to MCHub.exe adds devices, or replaces a built-in one with the same folder name, without building.
+    /// Every folder in Devices is built into MHub.exe. A Devices folder next to MHub.exe adds devices, or replaces a built-in one with the same folder name, without building.
     /// </summary>
     public class Device
     {

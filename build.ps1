@@ -1,8 +1,8 @@
-# Builds MCHub.exe with the Visual Studio Build Tools. Add -Test to run the self-test afterwards.
+# Builds MHub.exe with the Visual Studio Build Tools. Add -Test to run the self-test afterwards.
 param([switch]$Test, [string]$Old)
 $ms = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -products * -find 'MSBuild\Current\Bin\amd64\MSBuild.exe' | Select-Object -First 1
-& $ms "$PSScriptRoot\MCHub.csproj" /nologo /v:m; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& $ms "$PSScriptRoot\MHub.csproj" /nologo /v:m; if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($Test) {
-  $d = Join-Path $env:TEMP "mchub-test-$(Get-Random)"; $r = "$d.txt"; $a = '--selftest', "`"$r`"", '--data', "`"$d`""; if ($Old) { $a += '--old', "`"$Old`"" }
-  $p = Start-Process "$PSScriptRoot\bin\MCHub.exe" -ArgumentList $a -PassThru; $p.WaitForExit(); Get-Content $r -Encoding UTF8; exit $p.ExitCode
+  $d = Join-Path $env:TEMP "mhub-test-$(Get-Random)"; $r = "$d.txt"; $a = '--selftest', "`"$r`"", '--data', "`"$d`""; if ($Old) { $a += '--old', "`"$Old`"" }
+  $p = Start-Process "$PSScriptRoot\bin\MHub.exe" -ArgumentList $a -PassThru; $p.WaitForExit(); Get-Content $r -Encoding UTF8; exit $p.ExitCode
 }

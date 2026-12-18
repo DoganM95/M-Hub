@@ -32,7 +32,7 @@ namespace MCHub
 
         public MainWindow(App a)
         {
-            app = a; InitializeComponent(); VersionText.Text = "MC Hub " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3); profile = Cfg.Profiles.FirstOrDefault(p => p.Id == app.Engine.Current.Id) ?? Cfg.Default;
+            app = a; InitializeComponent(); VersionText.Text = "M Hub " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3); profile = Cfg.Profiles.FirstOrDefault(p => p.Id == app.Engine.Current.Id) ?? Cfg.Default;
             onProfile = p => Dispatcher.BeginInvoke(new Action(refresh.Start)); onSignal = (s, d, x) => Dispatcher.BeginInvoke(new Action(() => CheckSignal(s, d, x)));
             app.Engine.ProfileChanged += onProfile; app.Input.Signal += onSignal;
             onShift = on => Dispatcher.BeginInvoke(new Action(() => ShowShift(on))); app.Engine.ShiftChanged += onShift;
@@ -66,7 +66,7 @@ namespace MCHub
         void UndoClicked(object s, RoutedEventArgs e) => Undo();
         static (bool, int, bool) HoverNow => (Native.HoverActivate, Native.HoverDelay, Native.HoverRaise);
         void ShowHoverWarning() => HoverWarning.Visibility = Native.HoverActivate ? Visibility.Collapsed : Visibility.Visible;
-        void HoverChanged() { ShowHoverWarning(); if (PageSettings.Visibility == Visibility.Visible && HoverNow != hover && Mouse.LeftButton == MouseButtonState.Released) FillSettings(); } // changed outside MC Hub
+        void HoverChanged() { ShowHoverWarning(); if (PageSettings.Visibility == Visibility.Visible && HoverNow != hover && Mouse.LeftButton == MouseButtonState.Released) FillSettings(); } // changed outside M Hub
         void OpenHoverSettings(object s, RoutedEventArgs e) => NavSettings.IsChecked = true;
         void Undo() { StopRecording(); if (app.Undo()) { RefreshAll(); Say("Undone."); } else Say("Nothing to undo."); }
         void Resume(object s, RoutedEventArgs e) { app.Engine.Paused = false; if (PageSettings.Visibility == Visibility.Visible) FillSettings(); }
@@ -215,12 +215,12 @@ namespace MCHub
         }
         void Export(Profile p)
         {
-            var d = new Microsoft.Win32.SaveFileDialog { FileName = string.Concat(p.Name.Split(Path.GetInvalidFileNameChars())) + ".mchub", Filter = "MC Hub profile|*.mchub" }; if (d.ShowDialog(this) != true) return;
+            var d = new Microsoft.Win32.SaveFileDialog { FileName = string.Concat(p.Name.Split(Path.GetInvalidFileNameChars())) + ".mhub", Filter = "M Hub profile|*.mhub" }; if (d.ShowDialog(this) != true) return;
             try { File.WriteAllText(d.FileName, Store.ToJson(Store.Pack(p, Cfg))); Say(p.Name + " was exported."); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { Say("The file can't be written: " + x.Message); }
         }
         void ImportProfile()
         {
-            var d = new Microsoft.Win32.OpenFileDialog { Filter = "MC Hub profile|*.mchub;*.mouse9;*.json" }; if (d.ShowDialog(this) != true) return;
+            var d = new Microsoft.Win32.OpenFileDialog { Filter = "M Hub profile|*.mhub;*.mchub;*.mouse9;*.json" }; if (d.ShowDialog(this) != true) return;
             try { var p = Store.Unpack(File.ReadAllText(d.FileName), Cfg); Commit(); ShowProfile(p); Say(p.Name + " was imported.", true); }
             catch (Exception x) when (x is IOException || x is UnauthorizedAccessException || x is ArgumentException || x is InvalidOperationException || x is InvalidDataException) { Say("That file can't be read: " + x.Message); }
         }
@@ -446,7 +446,7 @@ namespace MCHub
             if (Filter.For(Device.Active))
             {
                 Add(Label($"DPI (this mouse only)")); Add(Speed(p.Dpi / 50, 0, v => v == 0 ? $"Sensor's own, {Filter.SensorDpi}" : v * 50 + " DPI", v => { p.Dpi = v * 50; Commit(); }, 80));
-                if (!Filter.Current) Add(T(Filter.Installed == null ? "Needs MC Hub's driver: set it up in Settings, under Extra buttons and DPI." : "Needs the newer MC Hub driver: update it in Settings, under Extra buttons and DPI.", 12, "Accent", false, 10));
+                if (!Filter.Current) Add(T(Filter.Installed == null ? "Needs M Hub's driver: set it up in Settings, under Extra buttons and DPI." : "Needs the newer M Hub driver: update it in Settings, under Extra buttons and DPI.", 12, "Accent", false, 10));
             }
             Add(Label("Shortcuts"));
             var gap = new CheckBox { Content = "Press the keys of a shortcut 15 ms apart", IsChecked = p.KeyGap }; OnToggle(gap, () => { p.KeyGap = gap.IsChecked == true; Commit(); }); Add(Row(gap));
@@ -539,10 +539,10 @@ namespace MCHub
                 SettingsPanel.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 20), ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(320) }, new ColumnDefinition() }, Children = { left, card } });
             }
             hover = HoverNow; var (on, delay, raise) = hover; if (!on && delay == 0) delay = 100; // Windows starts at 0; 100 ms keeps windows from flicking past on the way
-            Section("Hover activation", "Also called X-Mouse. The window under the pointer becomes the active one, so your shortcuts and the auto switch go to the app you point at. This is a Windows setting: it stays as it is when MC Hub is closed.");
+            Section("Hover activation", "Also called X-Mouse. The window under the pointer becomes the active one, so your shortcuts and the auto switch go to the app you point at. This is a Windows setting: it stays as it is when M Hub is closed.");
             var act = new CheckBox { Content = "Activate the window under the pointer", IsChecked = on }; var front = new CheckBox { Content = "Also bring it to the front", IsChecked = raise };
             var wait = Speed((delay + 5) / 10, 0, v => v == 0 ? "No delay" : v * 10 + " ms", v => { Native.HoverDelay = v * 10; hover = HoverNow; }, 100); Named(wait, "Delay");
-            var warn = T("Hover activation is off, so shortcuts go to the window you last clicked, and the profile follows that window, even while the pointer is over another app. Turn it on for MC Hub to work as intended.", 13, "Accent", false, 12); warn.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            var warn = T("Hover activation is off, so shortcuts go to the window you last clicked, and the profile follows that window, even while the pointer is over another app. Turn it on for M Hub to work as intended.", 13, "Accent", false, 12); warn.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
             OnToggle(act, () => { bool v = act.IsChecked == true; if (v) Native.HoverDelay = (int)((DockPanel)wait).Children.OfType<Slider>().First().Value * 10; Native.HoverActivate = v; hover = HoverNow; warn.Visibility = v ? Visibility.Collapsed : Visibility.Visible; ShowHoverWarning(); });
             OnToggle(front, () => { Native.HoverRaise = front.IsChecked == true; hover = HoverNow; });
             Add(Row(act)); Add(warn); Add(T("Delay before it activates", 13, "Muted", false, 18, 4)); Add(wait); Add(Pad(Row(front)));
@@ -563,24 +563,24 @@ namespace MCHub
             }
             Section("Old Mad Catz profiles", $"Brings in buttons, shortcuts and macros that the original software saved for the {Device.Active.Name}. Profiles you already have are left alone."); Add(Row(Btn("Import .pr0 profiles", ImportOld)));
             Section("Assignments", "Pause them to use the mouse as Windows handles it. You can also do this from the icon next to the clock."); var go = new CheckBox { Content = "Assignments are on", IsChecked = !app.Engine.Paused }; OnToggle(go, () => app.Engine.Paused = go.IsChecked != true); Add(Row(go));
-            Section("Device", "MC Hub shows and listens to one Mad Catz device at a time, and switches to one that is connected by itself. More devices come through pull requests: see CONTRIBUTING.md in the MC-Hub repository.");
+            Section("Device", "M Hub shows and listens to one Mad Catz device at a time, and switches to one that is connected by itself. More devices come through pull requests: see CONTRIBUTING.md in the M-Hub repository.");
             Add(Pick(Device.All.Select(d => (d.Name, d)), Device.Active, d => Dispatcher.BeginInvoke(new Action(() => { Device.Select(d, Cfg); app.Changed(); }))));
             if (Device.Problems.Count > 0) Add(T("These device files could not be used:\n" + string.Join("\n", Device.Problems), 12, "Accent", false, 12));
             if (Filter.For(Device.Active))
             {
                 var v = Filter.Installed; bool set = v != null, old = set && !Filter.Current;
-                Section("Extra buttons and DPI", "Windows passes on only five mouse buttons, and the mouse's sensor has a fixed DPI. A small MC Hub driver on the mouse's Bluetooth connection hands MC Hub the other seven buttons and scales the movement to each profile's DPI. It is set up once per PC, as administrator. Remove leaves only Windows' own driver.");
+                Section("Extra buttons and DPI", "Windows passes on only five mouse buttons, and the mouse's sensor has a fixed DPI. A small M Hub driver on the mouse's Bluetooth connection hands M Hub the other seven buttons and scales the movement to each profile's DPI. It is set up once per PC, as administrator. Remove leaves only Windows' own driver.");
                 Add(T(!set ? "Not set up on this PC yet. Connect the mouse first." : old ? $"Version {v.ToString(2)} is set up, which has no DPI yet. Update it with the mouse connected." : $"Version {v.ToString(2)} is set up on this PC.", 13.5));
                 Add(Pad(Row(old ? new[] { Btn("Update", () => ChangeFilter(true), "Primary"), Btn("Remove", () => ChangeFilter(false), "Quiet") } : new[] { Btn(set ? "Remove" : "Set up", () => ChangeFilter(!set), set ? "Quiet" : "Primary") })));
             }
-            Section("Settings folder", "Everything MC Hub saves is in this folder. Move it as a whole, or update by unpacking a new version into it after exiting MC Hub from the icon next to the clock.");
-            Add(T(!Store.Fallback ? Store.Dir : Store.Dir + "\nThe folder of MCHub.exe can't be written to, so settings are kept here instead.", 13.5)); Add(Pad(Row(Btn("Open folder", () => Process.Start("explorer.exe", "\"" + Store.Dir + "\"")?.Dispose()))));
-            Section("Startup", "Closing the window keeps MC Hub running next to the clock. Switching startup off keeps the entry, switched off as in Task Manager. Remove deletes it from the registry.");
+            Section("Settings folder", "Everything M Hub saves is in this folder. Move it as a whole, or update by unpacking a new version into it after exiting M Hub from the icon next to the clock.");
+            Add(T(!Store.Fallback ? Store.Dir : Store.Dir + "\nThe folder of MHub.exe can't be written to, so settings are kept here instead.", 13.5)); Add(Pad(Row(Btn("Open folder", () => Process.Start("explorer.exe", "\"" + Store.Dir + "\"")?.Dispose()))));
+            Section("Startup", "Closing the window keeps M Hub running next to the clock. Switching startup off keeps the entry, switched off as in Task Manager. Remove deletes it from the registry.");
             var run = new CheckBox { Content = "Start with Windows", IsChecked = Autostart.On }; var entry = T("", 12, "Muted", false, 10); Button remove = null; remove = Btn("Remove startup entry", () => { Autostart.Remove(); run.IsChecked = false; ShowEntry(); Say("The startup entry was removed."); }, "Quiet");
             void ShowEntry() { var c = Autostart.Command; entry.Text = c == null ? "No startup entry in the registry." : (Autostart.On ? "Starts " : "Switched off. It would start ") + c; remove.Visibility = c == null ? Visibility.Collapsed : Visibility.Visible; }
             OnToggle(run, () => { if (run.IsChecked == true) Autostart.Enable(); else if (Autostart.Command != null) Autostart.Disable(); ShowEntry(); }); ShowEntry(); Add(Row(run)); Add(entry); Add(Pad(Row(remove)));
             if (App.IsAdmin) Add(T("Running as administrator, so assignments also work in apps that do.", 12, "Muted", false, 14));
-            else { Add(T("Apps that run as administrator, such as Task Manager and some games, only get your assignments if MC Hub does too.", 12, "Muted", false, 14)); Add(Pad(Btn("Restart as administrator", () => { if (!app.RestartAsAdmin()) Say("MC Hub was not restarted."); }))); }
+            else { Add(T("Apps that run as administrator, such as Task Manager and some games, only get your assignments if M Hub does too.", 12, "Muted", false, 14)); Add(Pad(Btn("Restart as administrator", () => { if (!app.RestartAsAdmin()) Say("M Hub was not restarted."); }))); }
         }
         async void Restore(FileInfo f)
         {
@@ -613,7 +613,7 @@ namespace MCHub
             var view = new Viewbox { Height = 560, Stretch = Stretch.Uniform, Child = new Canvas { Width = art.Box.Width + 80, Height = art.Box.Height + 80, Children = { new Ellipse { Width = art.Box.Width + 80, Height = art.Box.Height + 80, Fill = B("Spot") }, art.Canvas } } }; Grid.SetColumn(view, 1); CheckPanel.Children.Add(view);
             if (id == null)
             {
-                Add(T("Button check", 34, "Text", true)); Add(T("Press each control once when asked. MC Hub learns which signal your mouse sends for it. Takes about a minute, and you need to be at this PC: a mouse connected here sends nothing through Remote Desktop.", 14, "Muted", false, 12, 22));
+                Add(T("Button check", 34, "Text", true)); Add(T("Press each control once when asked. M Hub learns which signal your mouse sends for it. Takes about a minute, and you need to be at this PC: a mouse connected here sends nothing through Remote Desktop.", 14, "Muted", false, 12, 22));
                 if (System.Windows.Forms.SystemInformation.TerminalServerSession) Add(T("You are connected through Remote Desktop right now.", 13.5, "Accent", false, 0, 18));
                 var start = Btn(found == null ? "Start" : "Run again", () => { wasPaused = app.Engine.Paused; app.Engine.Paused = true; found = new Dictionary<string, List<string>>(); raw = new List<object>(); noise = new HashSet<string>(); checkClock = Stopwatch.StartNew(); NextCheck(); }, "Primary"); start.Padding = new Thickness(28, 11, 28, 11); start.FontSize = 14; start.HorizontalAlignment = HorizontalAlignment.Left; Add(start);
                 if (found != null)

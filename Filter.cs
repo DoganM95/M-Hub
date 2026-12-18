@@ -14,7 +14,7 @@ namespace MCHub
     /// <summary>
     /// The M.O.U.S.9's buttons 6-12 and DPI. Windows' mouse driver passes on buttons 1-5 only, so MCHubFilter (see Driver), a user-mode filter on the
     /// mouse's Bluetooth connection, copies the button bits to the vendor channel, where Input reads them. The sensor's DPI is fixed, so the filter
-    /// also scales the mouse's movement to the DPI MC Hub sends it. Set up once per PC, as administrator.
+    /// also scales the mouse's movement to the DPI M Hub sends it. Set up once per PC, as administrator.
     /// </summary>
     static class Filter
     {
@@ -38,6 +38,7 @@ namespace MCHub
                         foreach (var i in dev.GetSubKeyNames())
                             using (var inst = dev.OpenSubKey(i))
                             using (var c = inst?.GetValue("Driver") is string d ? Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + d) : null)
+                                // "MC Hub": the provider in the signed driver package, named before the app was renamed M Hub
                                 if (c?.GetValue("ProviderName") as string == "MC Hub" && Version.TryParse(c.GetValue("DriverVersion") as string, out var x) && (v == null || x > v)) v = x;
                 return v;
             }
@@ -45,7 +46,7 @@ namespace MCHub
         /// <summary>The driver is set up and new enough for DPI.</summary>
         public static bool Current => Installed is Version v && v >= WithDpi;
 
-        /// <summary>Runs "MCHub.exe --filter install|remove" as administrator; Windows asks first. Returns what went wrong, or null.</summary>
+        /// <summary>Runs "MHub.exe --filter install|remove" as administrator; Windows asks first. Returns what went wrong, or null.</summary>
         public static string Elevate(bool install)
         {
             int code;

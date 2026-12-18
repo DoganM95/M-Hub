@@ -42,7 +42,7 @@ namespace MCHub
         public string Name { get; set; } = "New profile";
         public List<string> Apps { get; set; } = new List<string>();  // executables, as full paths or just file names
         public int PointerSpeed { get; set; }                         // 1-20, 0 = leave Windows setting alone
-        public int Dpi { get; set; }                                  // 50-4000 in steps of 50, for mice with MC Hub's driver; 0 = the sensor's own
+        public int Dpi { get; set; }                                  // 50-4000 in steps of 50, for mice with M Hub's driver; 0 = the sensor's own
         public bool KeyGap { get; set; } = true;                      // the keys of a shortcut go 15 ms apart, which Remote Desktop needs; off for games
         public Dictionary<string, Binding> Buttons { get; set; } = new Dictionary<string, Binding>();
         public Dictionary<string, Binding> Shift { get; set; } = new Dictionary<string, Binding>();
@@ -108,17 +108,20 @@ namespace MCHub
         public static readonly string AppFolder = Path.GetDirectoryName(typeof(Store).Assembly.Location);
         /// <summary>Where settings are saved. Init picks it at start-up; --data points it elsewhere.</summary>
         public static string Dir = AppFolder;
-        public static bool Fallback { get; private set; } // the folder of MCHub.exe can't be written to
-        /// <summary>Settings sit next to MCHub.exe, so the folder can be moved, and updated by unpacking a new version into it. Where it can't be written to, as in Program Files, they go to %APPDATA%\MC Hub.</summary>
+        public static bool Fallback { get; private set; } // the folder of MHub.exe can't be written to
+        /// <summary>Settings sit next to MHub.exe, so the folder can be moved, and updated by unpacking a new version into it. Where it can't be written to, as in Program Files, they go to %APPDATA%\M Hub.</summary>
         public static void Init()
         {
             var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             try { var t = Path.Combine(AppFolder, "write-test.tmp"); File.WriteAllText(t, ""); File.Delete(t); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Dir = Path.Combine(roaming, "MC Hub"); Fallback = true; }
-            var old = Path.Combine(roaming, "Mouse9"); // where this app kept its settings before 0.13, when it was called Mouse9
-            if (!Exists && File.Exists(Path.Combine(old, "config.json")))
-                try { Directory.CreateDirectory(Dir); foreach (var f in new[] { "config.json", "config.json.bak", "button-check.json" }) if (File.Exists(Path.Combine(old, f))) File.Copy(Path.Combine(old, f), Path.Combine(Dir, f), true); }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { App.Log("Settings of Mouse9 were not copied: " + e.Message); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Dir = Path.Combine(roaming, "M Hub"); Fallback = true; }
+            foreach (var name in new[] { "MC Hub", "Mouse9" }) // where this app kept its settings when it was called MC Hub (0.13-0.15) or Mouse9, and the folder of the exe could not be written to
+            {
+                var old = Path.Combine(roaming, name);
+                if (!Exists && File.Exists(Path.Combine(old, "config.json")))
+                    try { Directory.CreateDirectory(Dir); foreach (var f in new[] { "config.json", "config.json.bak", "button-check.json" }) if (File.Exists(Path.Combine(old, f))) File.Copy(Path.Combine(old, f), Path.Combine(Dir, f), true); }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { App.Log($"Settings of {name} were not copied: " + e.Message); }
+            }
         }
         static string FilePath => Path.Combine(Dir, "config.json");
         static readonly JavaScriptSerializer Js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -180,7 +183,9 @@ namespace MCHub
         public static string DefaultBackupFolder()
         {
             var od = Environment.GetEnvironmentVariable("OneDrive");
-            return !string.IsNullOrEmpty(od) && Directory.Exists(od) ? Path.Combine(od, "Backups", "MC Hub") : "";
+            if (string.IsNullOrEmpty(od) || !Directory.Exists(od)) return "";
+            string now = Path.Combine(od, "Backups", "M Hub"), before = Path.Combine(od, "Backups", "MC Hub"); // before 0.16
+            return !Directory.Exists(now) && Directory.Exists(before) ? before : now;
         }
         static readonly Regex Mine = new Regex(@"^(mchub|mouse9)-(.+)-\d{8}-\d{6}\.json$", RegexOptions.IgnoreCase); // mouse9: before 0.13
         public static string PcOf(string file) => Mine.Match(file).Groups[2].Value;

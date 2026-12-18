@@ -88,7 +88,7 @@ namespace MCHub
         static int lastSpeed;
         public static int WindowsPointerSpeed => int.TryParse(Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Mouse", "MouseSensitivity", "10") as string, out var v) ? Math.Max(1, Math.Min(20, v)) : 10;
         // Not written to the user's profile, so Windows' own setting always comes back at the next sign-in.
-        // Windows' "activate a window by hovering over it with the mouse" (X-Mouse). Windows keeps these settings; MC Hub only reads and changes them.
+        // Windows' "activate a window by hovering over it with the mouse" (X-Mouse). Windows keeps these settings; M Hub only reads and changes them.
         [DllImport("user32")] static extern bool SystemParametersInfo(uint a, uint b, out int v, uint f);
         static int Spi(uint get) => SystemParametersInfo(get, 0, out int v, 0) ? v : 0;
         static void Spi(uint set, int v) => SystemParametersInfo(set, 0, new IntPtr(v), 3); // 3: save it and tell open apps

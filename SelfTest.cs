@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 namespace MCHub
 {
-    /// <summary>MCHub.exe --selftest report.txt --data tempfolder [--old folder]. Uses the real hooks; everything the app sends is recorded and held back, so nothing reaches other apps.</summary>
+    /// <summary>MHub.exe --selftest report.txt --data tempfolder [--old folder]. Uses the real hooks; everything the app sends is recorded and held back, so nothing reaches other apps.</summary>
     static class SelfTest
     {
         static readonly List<(string what, long at)> seen = new List<(string, long)>(); static readonly Stopwatch clock = Stopwatch.StartNew();

@@ -14,7 +14,7 @@ using static MCHub.Native;
 namespace MCHub
 {
     /// <summary>
-    /// Listens to the device MC Hub shows (Device.Active). A low-level hook can block a click but cannot tell which mouse made it; raw input knows the mouse but cannot block.
+    /// Listens to the device M Hub shows (Device.Active). A low-level hook can block a click but cannot tell which mouse made it; raw input knows the mouse but cannot block.
     /// So a remapped click is held back by the hook, matched with its raw input report, then either runs its action (this mouse) or is passed on (any other mouse).
     /// Signals: b1..b32 buttons, w+/w- wheel, hw+/hw- sideways, v{byte}.{bit} on the mouse's own vendor channel.
     /// </summary>
@@ -54,7 +54,7 @@ namespace MCHub
         void Setup()
         {
             disp = Dispatcher.CurrentDispatcher;
-            window = new HwndSource(new HwndSourceParameters("MC Hub input") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); window.AddHook(WndProc);
+            window = new HwndSource(new HwndSourceParameters("M Hub input") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }); window.AddHook(WndProc);
             if (!RegisterRawInputDevices(new[] { new RID { page = 1, usage = 2, flags = 0x100, hwnd = window.Handle } }, 1, Marshal.SizeOf(typeof(RID)))) throw new Win32Exception();
             hookProc = OnHook; fgProc = OnForeground;
             fgHook = SetWinEventHook(3, 3, IntPtr.Zero, fgProc, 0, 0, 0);

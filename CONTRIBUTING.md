@@ -1,6 +1,6 @@
 # Adding a Mad Catz device
 
-MC Hub reads every device from a folder in [`Devices`](Devices). A device needs no C# code: one `device.json` and one drawing per view. [`Devices/MOUS9`](Devices/MOUS9) is a complete example.
+M Hub reads every device from a folder in [`Devices`](Devices). A device needs no C# code: one `device.json` and one drawing per view. [`Devices/MOUS9`](Devices/MOUS9) is a complete example.
 
 ```
 Devices/
@@ -24,18 +24,18 @@ Get-PnpDevice -PresentOnly | Where-Object InstanceId -match '0738' | Select-Obje
 
 ## 2. Try it without building
 
-1. Download `MCHub.exe` from the latest release and put it in a folder of its own.
+1. Download `MHub.exe` from the latest release and put it in a folder of its own.
 2. Next to it, create `Devices\<YOURID>\` and copy `device.json`, `top.svg` and `side.svg` from `Devices/MOUS9` into it.
-3. Edit them as described below, then start `MCHub.exe`. Exit it from the icon next to the clock and start it again after each change.
+3. Edit them as described below, then start `MHub.exe`. Exit it from the icon next to the clock and start it again after each change.
 
-A folder next to `MCHub.exe` adds a device, or replaces the built-in one with the same name. **Settings > Device** picks the device to show. A device file with a mistake is left out, and the same page lists what is wrong with it.
+A folder next to `MHub.exe` adds a device, or replaces the built-in one with the same name. **Settings > Device** picks the device to show. A device file with a mistake is left out, and the same page lists what is wrong with it.
 
 ## 3. device.json
 
 ```json
 {
   "name": "M.O.U.S.9",
-  "notes": "Anything worth knowing. MC Hub ignores it.",
+  "notes": "Anything worth knowing. M Hub ignores it.",
   "vendorId": "0738",
   "productIds": ["1715"],
   "bluetoothName": "M.O.U.S",
@@ -64,7 +64,7 @@ A folder next to `MCHub.exe` adds a device, or replaces the built-in one with th
 | --- | --- |
 | `name` | Shown in the app, such as `R.A.T. 8+`. |
 | `vendorId` | 4 hex digits. Leave it out for `0738`. |
-| `productIds` | Every product id the device uses, for example a wired and a wireless one. MC Hub listens only to a device that has one of these ids. |
+| `productIds` | Every product id the device uses, for example a wired and a wireless one. M Hub listens only to a device that has one of these ids. |
 | `bluetoothName` | Part of the name Windows shows for a Bluetooth device. Used for the connection dot and battery level. Leave it out for USB devices. |
 | `vendorChannel` | Part of the HID path of the device's own report channel (such as `col02`), for buttons that Windows does not report as mouse buttons. Leave it out if there is none. |
 | `buttons` | Which control each HID button is, in order: the first is button 1 (`b1`), the second `b2`, and so on. Use `""` for a number the device doesn't use. Importing `.pr0` profiles from the old Mad Catz software uses the same order. |
@@ -84,13 +84,13 @@ Standard ids, with the names they get: `Left` (Left click), `Right` (Right click
 
 ### Signals
 
-MC Hub recognises a press by its signal:
+M Hub recognises a press by its signal:
 
 - `b1` to `b32`: mouse buttons as Windows reports them. Without the Mad Catz driver, Windows may only pass on the first five.
 - `w+`, `w-`, `hw-`, `hw+`: wheel up, down, left and right. They go to `WheelUp`, `WheelDown`, `TiltLeft` and `TiltRight` if the device has them.
 - `v<byte>.<bit>`: a bit in a report on the vendor channel.
 
-`buttons` gives the starting point. **Button check** in the app then asks for each control in turn and records what really arrives. It saves the result in `button-check.json` next to `MCHub.exe`. If a press shows up as another button number, fix the order in `buttons` so it works without the check.
+`buttons` gives the starting point. **Button check** in the app then asks for each control in turn and records what really arrives. It saves the result in `button-check.json` next to `MHub.exe`. If a press shows up as another button number, fix the order in `buttons` so it works without the check.
 
 ## 4. Drawings
 
@@ -113,14 +113,14 @@ You need Windows and the Visual Studio Build Tools with MSBuild and the .NET Fra
 .\build.ps1 -Test
 ```
 
-This builds `bin\MCHub.exe`, which includes every folder in `Devices`, and runs the self-test. The self-test loads every device and compares its drawings with its `device.json`. It also simulates input, so let it run without touching the mouse or keyboard, at an unlocked PC.
+This builds `bin\MHub.exe`, which includes every folder in `Devices`, and runs the self-test. The self-test loads every device and compares its drawings with its `device.json`. It also simulates input, so let it run without touching the mouse or keyboard, at an unlocked PC.
 
 ## 6. Open a pull request
 
 Include:
 
 - the new `Devices/<YOURID>` folder
-- a screenshot of each view in MC Hub
+- a screenshot of each view in M Hub
 - what **Button check** reported: which controls work, and which send nothing without the Mad Catz driver
 
 If something your device needs can't be described in `device.json`, open an issue first and describe the device.
