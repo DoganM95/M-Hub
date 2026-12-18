@@ -581,6 +581,8 @@ namespace MCHub
             OnToggle(run, () => { if (run.IsChecked == true) Autostart.Enable(); else if (Autostart.Command != null) Autostart.Disable(); ShowEntry(); }); ShowEntry(); Add(Row(run)); Add(entry); Add(Pad(Row(remove)));
             if (App.IsAdmin) Add(T("Running as administrator, so assignments also work in apps that do.", 12, "Muted", false, 14));
             else { Add(T("Apps that run as administrator, such as Task Manager and some games, only get your assignments if M Hub does too.", 12, "Muted", false, 14)); Add(Pad(Btn("Restart as administrator", () => { if (!app.RestartAsAdmin()) Say("M Hub was not restarted."); }))); }
+            Section("About", "A free, independent app for people who still use their Mad Catz devices.");
+            Add(T("M Hub is not affiliated with, endorsed by or supported by Mad Catz. Mad Catz, M.O.U.S.9 and the names of other devices are trademarks of their owners, used here only to say which devices M Hub works with.", 13.5));
         }
         async void Restore(FileInfo f)
         {

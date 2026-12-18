@@ -2,6 +2,8 @@
 
 **M Hub** is a Windows app for Mad Catz mice, in place of the discontinued Mad Catz software: assign every button, build macros, and switch profiles with the app you are using. It supports the M.O.U.S.9 today, and other Mad Catz devices can be added without writing code: see [Adding a device](CONTRIBUTING.md).
 
+> M Hub is an independent, free project for people who still use their Mad Catz devices. It is not affiliated with, endorsed by or supported by Mad Catz. Mad Catz, M.O.U.S.9 and the names of other devices are trademarks of their owners and are used here only to say which devices M Hub works with.
+
 <p><img src="Devices/MOUS9/top.svg" height="260" alt="M.O.U.S.9 from above"> <img src="Devices/MOUS9/side.svg" height="200" alt="M.O.U.S.9 from the thumb side"></p>
 
 ## Install
