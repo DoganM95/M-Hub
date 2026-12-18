@@ -46,6 +46,7 @@ namespace MCHub
         int BaseSpeed => !paused && current.PointerSpeed > 0 ? current.PointerSpeed : Native.WindowsPointerSpeed;
         public int PointerSpeed => precision > 0 ? precision : paused ? BaseSpeed : Math.Max(1, Math.Min(20, BaseSpeed + nudge));
         void ApplySpeed() => Native.SetPointerSpeed(PointerSpeed);
+        public int Dpi => paused ? 0 : current.Dpi;
 
         static readonly Binding Plain = new Binding();
         public Binding Resolve(string control)

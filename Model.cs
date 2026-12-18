@@ -42,6 +42,7 @@ namespace MCHub
         public string Name { get; set; } = "New profile";
         public List<string> Apps { get; set; } = new List<string>();  // executables, as full paths or just file names
         public int PointerSpeed { get; set; }                         // 1-20, 0 = leave Windows setting alone
+        public int Dpi { get; set; }                                  // 50-4000 in steps of 50, for mice with MC Hub's driver; 0 = the sensor's own
         public Dictionary<string, Binding> Buttons { get; set; } = new Dictionary<string, Binding>();
         public Dictionary<string, Binding> Shift { get; set; } = new Dictionary<string, Binding>();
     }
@@ -73,7 +74,7 @@ namespace MCHub
             foreach (var p in Profiles)
             {
                 p.Id ??= Guid.NewGuid().ToString("N"); p.Name ??= "Profile"; p.Apps = (p.Apps ?? new List<string>()).Where(a => !string.IsNullOrWhiteSpace(a) && a.IndexOfAny(Path.GetInvalidPathChars()) < 0).ToList();
-                p.PointerSpeed = Math.Max(0, Math.Min(20, p.PointerSpeed));
+                p.PointerSpeed = Math.Max(0, Math.Min(20, p.PointerSpeed)); p.Dpi = Math.Max(0, Math.Min(4000, p.Dpi / 50 * 50));
                 p.Buttons = Clean(p.Buttons); p.Shift = Clean(p.Shift);
             }
             foreach (var m in Macros)

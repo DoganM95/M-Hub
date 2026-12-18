@@ -1,6 +1,6 @@
 {
   "name": "M.O.U.S.9",
-  "notes": "Bluetooth Smart mouse. Wing is the black button left of the left click; the blue light next to it is only drawn in the side view and can't be pressed. Windows passes on only buttons 1-5; MC Hub's extra-button driver (Driver folder) copies buttons 6-12 to the vendor channel (HID collection col02).",
+  "notes": "Bluetooth Smart mouse. Wing is the black button left of the left click; the blue light next to it is only drawn in the side view and can't be pressed. Windows passes on only buttons 1-5; MC Hub's extra-button driver (Driver folder) copies buttons 6-12 to the vendor channel (HID collection col02) and scales the movement to the profile's DPI.",
   "vendorId": "0738",
   "productIds": ["1715"],
   "bluetoothName": "M.O.U.S",

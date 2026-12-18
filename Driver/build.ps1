@@ -10,7 +10,10 @@ $kit = "${env:ProgramFiles(x86)}\Windows Kits\10"; $sdk = (Get-ChildItem "$kit\I
 $env:INCLUDE = "$vc\include;$kit\Include\$sdk\ucrt;$kit\Include\$sdk\um;$kit\Include\$sdk\shared;$Wdk\Include\wdf\umdf\2.15"
 $env:LIB = "$vc\lib\x64;$kit\Lib\$sdk\ucrt\x64;$kit\Lib\$sdk\um\x64;$Wdk\Lib\wdf\umdf\x64\2.15"
 $obj = Join-Path $env:TEMP "mchubfilter-$(Get-Random)"; New-Item -ItemType Directory $obj | Out-Null
-& "$vc\bin\HostX64\x64\cl.exe" /nologo /c /W4 /WX /wd4324 /O2 /MT /GS /Gy /DUNICODE /D_UNICODE /DUMDF_VERSION_MAJOR=2 /DUMDF_VERSION_MINOR=15 "/Fo$obj\\" MCHubFilter.c
+$cl = "/nologo", "/W4", "/WX", "/wd4324", "/O2", "/MT", "/GS", "/Gy", "/DUNICODE", "/D_UNICODE", "/DUMDF_VERSION_MAJOR=2", "/DUMDF_VERSION_MINOR=15", "/Fo$obj\\"
+& "$vc\bin\HostX64\x64\cl.exe" @cl "/Fe$obj\scaletest.exe" scaletest.c /link WdfDriverStubUm.lib ntdll.lib | Out-Null; if ($LASTEXITCODE) { exit 1 }
+& "$obj\scaletest.exe"; if ($LASTEXITCODE) { 'The scaling test failed.'; exit 1 }
+& "$vc\bin\HostX64\x64\cl.exe" @cl /c MCHubFilter.c
 if ($LASTEXITCODE) { exit 1 }
 & "$vc\bin\HostX64\x64\link.exe" /nologo /DLL /RELEASE /OPT:REF /DYNAMICBASE /NXCOMPAT /EXPORT:FxDriverEntryUm /OUT:MCHubFilter.dll "$obj\MCHubFilter.obj" WdfDriverStubUm.lib kernel32.lib ntdll.lib
 if ($LASTEXITCODE) { exit 1 }

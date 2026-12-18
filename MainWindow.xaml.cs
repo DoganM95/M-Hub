@@ -153,7 +153,7 @@ namespace MCHub
         {
             var paths = await Task.Run(() => Native.HidPaths()); Device.Use(Cfg, paths); var d = Device.Active; // follows a device that is plugged in or paired
             var (on, battery) = await Task.Run(() => Native.MouseStatus(d, paths));
-            FilterHint.Visibility = on && Filter.For(d) && !Filter.Installed ? Visibility.Visible : Visibility.Collapsed;
+            FilterHint.Visibility = on && Filter.For(d) && !Filter.Current ? Visibility.Visible : Visibility.Collapsed; FilterHintText.Text = Filter.Installed == null ? "Set up the extra buttons" : "Update the driver for DPI";
             StatusDot.Fill = B(on ? "Good" : "Muted"); StatusText.Text = d.Name; StatusText.Foreground = B(on ? "Text" : "Muted"); Status.ToolTip = on ? "Connected" : "Not connected"; bool power = on && battery >= 0;
             BatteryText.Text = power ? battery + "%" : on ? "" : "Not connected"; BatteryIcon.Text = power ? (battery >= 95 ? "\uE83F" : ((char)(0xE850 + battery / 10)).ToString()) : ""; BatteryIcon.Foreground = B(power && battery < 20 ? "Accent" : "Muted");
         }
@@ -161,7 +161,7 @@ namespace MCHub
         async void ChangeFilter(bool install)
         {
             var problem = await Task.Run(() => Filter.Elevate(install));
-            Say(problem ?? (install ? "Extra buttons set up. Press one to try it." : "Removed. The mouse uses only Windows' own driver again."));
+            Say(problem ?? (install ? "Driver set up. Press an extra button to try it, and pick a DPI in the profile." : "Removed. The mouse uses only Windows' own driver again."));
             UpdateStatus(); if (PageSettings.Visibility == Visibility.Visible) FillSettings();
         }
         static void OnToggle(CheckBox c, Action a) { c.Checked += (s, e) => a(); c.Unchecked += (s, e) => a(); }
@@ -433,6 +433,11 @@ namespace MCHub
                 var link = Btn(p.Apps.Count == 0 ? "Link an app" : "Link another app", () => LinkApp(p), p.Apps.Count == 0 ? "Primary" : null); link.HorizontalAlignment = HorizontalAlignment.Left; Add(link); if (!Cfg.AutoSwitch) Add(T("Auto switch is off, so profiles only change by hand.", 12, "Accent", false, 10));
             }
             Add(Label("Pointer speed (applies to every mouse)")); Add(Speed(p.PointerSpeed, 0, v => v == 0 ? "Windows setting" : v + " of 20", v => { p.PointerSpeed = v; Commit(); }));
+            if (Filter.For(Device.Active))
+            {
+                Add(Label($"DPI (this mouse only)")); Add(Speed(p.Dpi / 50, 0, v => v == 0 ? $"Sensor's own, {Filter.SensorDpi}" : v * 50 + " DPI", v => { p.Dpi = v * 50; Commit(); }, 80));
+                if (!Filter.Current) Add(T(Filter.Installed == null ? "Needs MC Hub's driver: set it up in Settings, under Extra buttons and DPI." : "Needs the newer MC Hub driver: update it in Settings, under Extra buttons and DPI.", 12, "Accent", false, 10));
+            }
             Add(Label("Manage"));
             var del = Btn("Delete", () => DeleteProfile(p)); del.IsEnabled = Cfg.Profiles.Count > 1; Add(Row(Btn("Duplicate", () => Duplicate(p)), Btn("Export", () => Export(p)), del));
             if (p.Id != Cfg.DefaultProfile) Add(Pad(Btn("Make this the default", () => MakeDefault(p)))); if (Cfg.Profiles.Count == 1) Add(T("Your only profile can't be deleted.", 12, "Muted", false, 10));
@@ -550,9 +555,10 @@ namespace MCHub
             if (Device.Problems.Count > 0) Add(T("These device files could not be used:\n" + string.Join("\n", Device.Problems), 12, "Accent", false, 12));
             if (Filter.For(Device.Active))
             {
-                bool set = Filter.Installed;
-                Section("Extra buttons", "Windows passes on only five mouse buttons. A small MC Hub driver on the mouse's Bluetooth connection hands MC Hub the other seven. It is set up once per PC, as administrator. Remove leaves only Windows' own driver.");
-                Add(T(set ? "Set up on this PC." : "Not set up on this PC yet. Connect the mouse first.", 13.5)); Add(Pad(Row(Btn(set ? "Remove" : "Set up", () => ChangeFilter(!set), set ? "Quiet" : "Primary"))));
+                var v = Filter.Installed; bool set = v != null, old = set && !Filter.Current;
+                Section("Extra buttons and DPI", "Windows passes on only five mouse buttons, and the mouse's sensor has a fixed DPI. A small MC Hub driver on the mouse's Bluetooth connection hands MC Hub the other seven buttons and scales the movement to each profile's DPI. It is set up once per PC, as administrator. Remove leaves only Windows' own driver.");
+                Add(T(!set ? "Not set up on this PC yet. Connect the mouse first." : old ? $"Version {v.ToString(2)} is set up, which has no DPI yet. Update it with the mouse connected." : $"Version {v.ToString(2)} is set up on this PC.", 13.5));
+                Add(Pad(Row(old ? new[] { Btn("Update", () => ChangeFilter(true), "Primary"), Btn("Remove", () => ChangeFilter(false), "Quiet") } : new[] { Btn(set ? "Remove" : "Set up", () => ChangeFilter(!set), set ? "Quiet" : "Primary") })));
             }
             Section("Settings folder", "Everything MC Hub saves is in this folder. Move it as a whole, or update by unpacking a new version into it after exiting MC Hub from the icon next to the clock.");
             Add(T(!Store.Fallback ? Store.Dir : Store.Dir + "\nThe folder of MCHub.exe can't be written to, so settings are kept here instead.", 13.5)); Add(Pad(Row(Btn("Open folder", () => Process.Start("explorer.exe", "\"" + Store.Dir + "\"")?.Dispose()))));

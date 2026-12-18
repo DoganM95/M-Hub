@@ -47,7 +47,7 @@ namespace MCHub
             c.Profiles[0].Name = "Grüße"; c.Profiles[0].Buttons["Back"] = new Binding { Kind = Kind.Keys, Keys = { 0xA2, 0x7C } }; Store.Save(c); c.Profiles[0].Name = "two"; Store.Save(c);
             Check("settings survive a restart", Store.Load(out p).Profiles[0].Name == "two" && Store.Load(out p).Profiles[0].Buttons["Back"].Keys[1] == 0x7C);
             File.WriteAllText(Path.Combine(Store.Dir, "config.json"), "{ broken"); c = Store.Load(out p); Check("damaged file falls back to the previous save", c.Profiles[0].Name == "Grüße" && p != null && Directory.GetFiles(Store.Dir, "*.damaged-*").Length == 1, p);
-            Check("nonsense values are cleaned", Store.FromJson("{\"Profiles\":[{\"Name\":null,\"PointerSpeed\":99,\"Buttons\":{\"Back\":null,\"Nope\":{\"Kind\":2}}},null],\"Macros\":null}").Profiles.Single() is Profile q && q.PointerSpeed == 20 && q.Buttons.Count == 0);
+            Check("nonsense values are cleaned", Store.FromJson("{\"Profiles\":[{\"Name\":null,\"PointerSpeed\":99,\"Dpi\":4321,\"Buttons\":{\"Back\":null,\"Nope\":{\"Kind\":2}}},null],\"Macros\":null}").Profiles.Single() is Profile q && q.PointerSpeed == 20 && q.Dpi == 4000 && q.Buttons.Count == 0);
             c.BackupFolder = Path.Combine(Store.Dir, "cloud"); var b1 = Store.Backup(c); Check("backup is written", File.Exists(b1)); Check("unchanged setup is not backed up twice", Store.Backup(c) == null);
             File.WriteAllText(Path.Combine(c.BackupFolder, "mine.json"), "x"); var mark = "mchub-" + Environment.MachineName + "-"; File.WriteAllText(Path.Combine(c.BackupFolder, "mouse9-OTHERPC-20200101-000000.json"), "x");
             for (int i = 0; i < 40; i++) File.WriteAllText(Path.Combine(c.BackupFolder, $"{mark}20200101-{i:000000}.json"), "x"); c.Profiles[0].Name = "three"; Thread.Sleep(1100); var b2 = Store.Backup(c);
@@ -61,6 +61,7 @@ namespace MCHub
             int held = 0; byte[] R(int bits) => new byte[] { 0xF2, (byte)'M', (byte)bits, (byte)(bits >> 8), 5, 0, 0xFB, 0xFF, 0, 0 }; string C(byte[] r) => Input.Copied(r, 10, ref held) is var c && c != null ? string.Join(" ", c) : "none";
             var copies = new[] { C(R(0x021)), C(R(0x801)), C(R(0x801)), C(new byte[] { 0xF2, 0, 0, 0, 0, 1, 0, 0, 0, 0 }) };
             Check("filter copies give buttons 6-12 once each", string.Join(" | ", copies) == "(b6, True) | (b6, False) (b12, True) |  | none", string.Join(" | ", copies));
+            Check("DPI goes to the driver as a scale in thousandths", BitConverter.ToString(Filter.Report(1980, new byte[] { 16, 32, 16 })) == "FF-4D-43-48-D0-07-10-20-10-00" && BitConverter.ToString(Filter.Report(0, new byte[] { 16, 32, 16 }), 4, 2) == "E8-03");
             Check("filter package is built in", new[] { "MCHubFilter.dll", "mchubfilter.inf", "mchubfilter.cat", "mchub-driver.cer" }.All(f => typeof(Filter).Assembly.GetManifestResourceInfo("Driver/" + f) != null));
             foreach (var d in Device.All) { var p = d.CheckDrawings(out _); Check(d.Id + ": drawings match device.json", p.Count == 0, string.Join("; ", p)); }
             string Try(string json)

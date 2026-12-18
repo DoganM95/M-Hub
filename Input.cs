@@ -38,7 +38,7 @@ namespace MCHub
 
         public Input(Engine e, bool testMode = false)
         {
-            engine = e; test = testMode; var ready = new ManualResetEventSlim(); Exception error = null;
+            engine = e; test = testMode; if (!test) Filter.Dpi = e.Dpi; var ready = new ManualResetEventSlim(); Exception error = null;
             var t = new Thread(() =>
             {
                 try { Setup(); } catch (Exception x) { error = x; ready.Set(); return; }
@@ -47,7 +47,7 @@ namespace MCHub
             t.SetApartmentState(ApartmentState.STA); t.Start(); ready.Wait();
             if (error != null) throw new InvalidOperationException("Could not listen to the mouse: " + error.Message, error);
             new Thread(ReadVendorChannel) { IsBackground = true, Name = "vendor channel" }.Start();
-            engine.ProfileChanged += _ => UpdateHook(); UpdateHook();
+            engine.ProfileChanged += _ => { UpdateHook(); SendDpi(); }; UpdateHook();
             onDevice = () => disp.BeginInvoke(new Action(ours.Clear)); Device.Changed += onDevice; // another device is shown: which mouse is ours is asked again
         }
 
@@ -70,6 +70,7 @@ namespace MCHub
             else if (!engine.NeedsHook && hook != IntPtr.Zero && blocked.Count == 0) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
         }));
         public bool HookActive => hook != IntPtr.Zero;
+        void SendDpi() { if (test || Filter.Dpi == engine.Dpi) return; Filter.Dpi = engine.Dpi; System.Threading.Tasks.Task.Run(Filter.Send); } // Send takes the newest value, so the order the tasks run in doesn't matter
 
         IntPtr OnHook(int code, IntPtr w, IntPtr l)
         {
@@ -189,6 +190,7 @@ namespace MCHub
                     if (path != null) using (var f = CreateFile(path, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
                         if (!f.IsInvalid) using (var s = new FileStream(f, FileAccess.Read, 1))
                         {
+                            if (!test) Filter.Send(); // the mouse has just (re)connected, and the driver starts without a DPI
                             byte[] b = new byte[10], last = new byte[10]; int n, held = 0;
                             while (!closing && (n = s.Read(b, 0, b.Length)) > 0 && dev == Device.Active)
                             {
@@ -224,7 +226,7 @@ namespace MCHub
 
         public void Dispose()
         {
-            closing = true; Device.Changed -= onDevice;
+            closing = true; Device.Changed -= onDevice; if (!test && Filter.Dpi != 0) { Filter.Dpi = 0; Filter.Send(); } // back to the sensor's own
             disp.Invoke(() => { if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook); UnhookWinEvent(fgHook); timer.Stop(); poll.Stop(); window.Dispose(); });
             disp.InvokeShutdown();
         }

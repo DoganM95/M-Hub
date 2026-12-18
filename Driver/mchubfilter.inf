@@ -1,4 +1,4 @@
-; MC Hub extra buttons for the Mad Catz M.O.U.S.9 over Bluetooth LE.
+; MC Hub extra buttons and DPI for the Mad Catz M.O.U.S.9 over Bluetooth LE.
 ; Installs Windows' own HID-over-GATT driver exactly as hidbthle.inf does, with MCHubFilter (user mode) on top of it.
 
 [Version]
@@ -7,7 +7,7 @@ Class       = HIDClass
 ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
 Provider    = %Provider%
 CatalogFile = mchubfilter.cat
-DriverVer   = 12/18/2026,1.0.0.0
+DriverVer   = 12/18/2026,1.1.0.0
 PnpLockdown = 1
 
 [SourceDisksNames]
