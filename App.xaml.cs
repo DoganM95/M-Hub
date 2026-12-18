@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.18.1")]
+[assembly: System.Reflection.AssemblyVersion("0.18.2")]
 [assembly: System.Reflection.AssemblyTitle("M Hub")]
 [assembly: System.Reflection.AssemblyProduct("M Hub")]
 
@@ -18,7 +18,7 @@ namespace MCHub
     public partial class App : Application
     {
         public Config Cfg; public Engine Engine; public Input Input;
-        Forms.NotifyIcon tray; MainWindow window; Mutex single; DispatcherTimer backupTimer, updateTimer; DateTime lastCheck; bool dirty; List<string> undo = new List<string>(); string saved;
+        Forms.NotifyIcon tray; MainWindow window; Mutex single; DispatcherTimer backupTimer, updateTimer, trim; DateTime lastCheck; bool dirty; List<string> undo = new List<string>(); string saved;
         string dataArg = ""; // --data, passed on to a restarted copy
         public string LastBackupProblem { get; private set; }
         public DateTime? LastBackup { get; private set; }
@@ -57,6 +57,7 @@ namespace MCHub
             Input.AppActivated += p => Engine.AppActivated(p); Input.CheckForeground();
             Engine.Failed += m => Dispatcher.BeginInvoke(new Action(() => tray?.ShowBalloonTip(4000, "M Hub", "An action could not run: " + m, Forms.ToolTipIcon.Warning)));
             backupTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) }; backupTimer.Tick += (s, a) => { backupTimer.Stop(); BackupNow(); };
+            trim = new DispatcherTimer(); trim.Tick += (s, a) => { trim.Stop(); Native.Trim(); };
 
             tray = new Forms.NotifyIcon { Text = "M Hub", Visible = true, ContextMenuStrip = new Forms.ContextMenuStrip() };
             using (var i = GetResourceStream(new Uri("MHub.ico", UriKind.Relative)).Stream) tray.Icon = new System.Drawing.Icon(i);
@@ -69,16 +70,12 @@ namespace MCHub
             if (problem != null) MessageBox.Show(problem, "M Hub");
             backupTimer.Start(); // catches up if the last run ended before its backup; does nothing when the newest one already matches
             updateTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) }; updateTimer.Tick += (s, a) => AutoUpdate(); updateTimer.Start();
-            if (window == null) TrimLater();
+            if (window == null) TrimLater(30);
         }
 
-        /// <summary>Half a minute after start in the tray, or after the window closed, M Hub gives back the memory it no longer needs.
-        /// Not at once, as the window is often opened again right away.</summary>
-        void TrimLater()
-        {
-            var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            t.Tick += (s, a) => { t.Stop(); if (window == null) Native.Trim(); }; t.Start();
-        }
+        /// <summary>M Hub gives back the memory it no longer needs: half a minute after start in the tray or after the window closed,
+        /// a few seconds after the window went behind another one, and once the window has been built and drawn. Not at once, as the window is often opened or used again right away.</summary>
+        void TrimLater(int seconds) { trim.Stop(); trim.Interval = TimeSpan.FromSeconds(seconds); trim.Start(); }
 
         /// <summary>Ends this app under its old names, Mouse9 before 0.13 and MC Hub before 0.16: left running, both would act on every click.
         /// MCHub.exe next to this file goes too, so an update unpacked into the folder leaves one app in it.</summary>
@@ -117,7 +114,7 @@ namespace MCHub
 
         public void ShowWindow()
         {
-            if (window == null) { window = new MainWindow(this); window.Closed += (s, a) => { window = null; TrimLater(); }; }
+            if (window == null) { window = new MainWindow(this); window.Closed += (s, a) => { window = null; TrimLater(30); }; window.Deactivated += (s, a) => TrimLater(5); window.Activated += (s, a) => trim.Stop(); window.ContentRendered += (s, a) => TrimLater(3); }
             window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
         }
 

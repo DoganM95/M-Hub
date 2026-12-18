@@ -143,13 +143,17 @@ namespace MCHub
         public void RefreshAll()
         {
             if (!Cfg.Profiles.Contains(profile)) profile = Cfg.Profiles.FirstOrDefault(p => p.Id == profile.Id) ?? Cfg.Default;
-            AutoSwitch.IsChecked = Cfg.AutoSwitch; ShowPaused(); FillProfiles(); Draw(); FillEditor(); FillMacros(); FillSettings(); FillCheck();
+            AutoSwitch.IsChecked = Cfg.AutoSwitch; ShowPaused(); FillProfiles(); FillPage();
         }
         void Nav(object s, RoutedEventArgs e)
         {
             if (PageCheck == null) return; StopRecording(); EndCheck(); var tag = (string)((FrameworkElement)s).Tag;
             foreach (var p in new FrameworkElement[] { PageProfiles, PageMacros, PageSettings, PageCheck }) { bool on = p.Name == tag; if (on && p.Visibility != Visibility.Visible) Fade(p); p.Visibility = on ? Visibility.Visible : Visibility.Collapsed; }
-            if (tag == "PageMacros") FillMacros(); if (tag == "PageSettings") FillSettings(); if (tag == "PageCheck") FillCheck(); if (tag == "PageProfiles") { Draw(); FillEditor(); }
+            FillPage();
+        }
+        void FillPage() // only the page in front is built: the others would take memory for nothing
+        {
+            if (PageMacros.Visibility == Visibility.Visible) FillMacros(); else if (PageSettings.Visibility == Visibility.Visible) FillSettings(); else if (PageCheck.Visibility == Visibility.Visible) FillCheck(); else { Draw(); FillEditor(); }
         }
         async void UpdateStatus()
         {
