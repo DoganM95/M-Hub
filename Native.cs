@@ -142,6 +142,19 @@ namespace MCHub
             var n = Path.GetFileName(p); if (n.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) { starting = true; return null; }
             return Shell.Contains(n) || (n.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) && !Folders.Contains(ClassOf(hwnd))) ? null : p;
         }
+        /// <summary>The desktop behind the icons, which Windows' hover activation passes over.</summary>
+        public static bool IsDesktop(IntPtr h) => ClassOf(h) is "Progman" or "WorkerW" && string.Equals(Path.GetFileName(ProcessPath(h)), "explorer.exe", StringComparison.OrdinalIgnoreCase);
+        /// <summary>Makes a window the active one, as a click on it would. Windows lets only the app that gave the last input do this, so an empty
+        /// mouse input goes first: it moves and clicks nothing. An open menu still keeps its place.</summary>
+        public static void Activate(IntPtr h) { Send(M(0, 0)); SetForegroundWindow(h); }
+        public static bool ButtonDown => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0 || GetAsyncKeyState(4) < 0; // left, right, middle
+        [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x, y; }
+        [DllImport("user32")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32")] public static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32")] public static extern IntPtr GetAncestor(IntPtr h, int flags);
+        [DllImport("user32")] public static extern IntPtr GetShellWindow();
+        [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32")] static extern short GetAsyncKeyState(int vk);
         static string ClassOf(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, s.Capacity); return s.ToString(); }
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("user32")] static extern bool EnumWindows(EnumProc p, IntPtr l);

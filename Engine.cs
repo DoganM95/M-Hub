@@ -20,6 +20,7 @@ namespace MCHub
         public event Action<bool> ShiftChanged; // a Shift layer button went down (true) or the last one held came up
         public event Action<string> Failed;
         public Profile Current => current;
+        public bool AutoSwitch => cfg.AutoSwitch;
 
         public Engine(Config c)
         {

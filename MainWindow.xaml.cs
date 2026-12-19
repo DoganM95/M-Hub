@@ -544,7 +544,7 @@ namespace MCHub
                 SettingsPanel.Children.Add(new Grid { Margin = new Thickness(0, 0, 0, 20), ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(320) }, new ColumnDefinition() }, Children = { left, card } });
             }
             hover = HoverNow; var (on, delay, raise) = hover; if (!on && delay == 0) delay = 100; // Windows starts at 0; 100 ms keeps windows from flicking past on the way
-            Section("Hover activation", "Also called X-Mouse. The window under the pointer becomes the active one, so your shortcuts and the auto switch go to the app you point at. This is a Windows setting: it stays as it is when M Hub is closed.");
+            Section("Hover activation", "Also called X-Mouse. The window under the pointer becomes the active one, so your shortcuts and the auto switch go to the app you point at. Windows passes over the desktop; while auto switch is on, M Hub activates it too. This is a Windows setting: it stays as it is when M Hub is closed.");
             var act = new CheckBox { Content = "Activate the window under the pointer", IsChecked = on }; var front = new CheckBox { Content = "Also bring it to the front", IsChecked = raise };
             var wait = Speed((delay + 5) / 10, 0, v => v == 0 ? "No delay" : v * 10 + " ms", v => { Native.HoverDelay = v * 10; hover = HoverNow; }, 100); Named(wait, "Delay");
             var warn = T("Hover activation is off, so shortcuts go to the window you last clicked, and the profile follows that window, even while the pointer is over another app. Turn it on for M Hub to work as intended.", 13, "Accent", false, 12); warn.Visibility = on ? Visibility.Collapsed : Visibility.Visible;

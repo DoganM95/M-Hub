@@ -23,7 +23,7 @@ namespace MCHub
         const int GiveUpMs = 80;
 
         class Event { public string Signal; public bool Down; public int Delta; public long At; public bool Ours; }
-        readonly Engine engine; readonly bool test; Dispatcher disp; HwndSource window; DispatcherTimer timer, poll; IntPtr front;
+        readonly Engine engine; readonly bool test; Dispatcher disp; HwndSource window; DispatcherTimer timer, poll, desk; IntPtr front, deskSeen; bool deskWatch;
         IntPtr hook, fgHook; HookProc hookProc; WinEventProc fgProc; volatile bool closing, listening; // listening: the vendor channel is open
         readonly AutoResetEvent wake = new AutoResetEvent(false); // the vendor channel should be tried again
         readonly byte[] report = new byte[64]; static readonly int Head = 8 + 2 * IntPtr.Size; // a raw mouse report and the size of its header
@@ -60,7 +60,8 @@ namespace MCHub
             if (!RegisterRawInputDevices(new[] { new RID { page = 1, usage = 2, flags = 0x100, hwnd = window.Handle } }, 1, Marshal.SizeOf(typeof(RID)))) throw new Win32Exception();
             hookProc = OnHook; fgProc = OnForeground;
             fgHook = SetWinEventHook(3, 3, IntPtr.Zero, fgProc, 0, 0, 0);
-            poll = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (s, a) => { var h = GetForegroundWindow(); if (h != IntPtr.Zero && h != front) Report(h); }, disp); // Windows does not report every change, and Store apps are not known until they have drawn their window
+            desk = new DispatcherTimer(DispatcherPriority.Background, disp); desk.Tick += (s, a) => CheckDesktop();
+            poll = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (s, a) => { var h = GetForegroundWindow(); if (h != IntPtr.Zero && h != front) Report(h); WatchDesktop(); }, disp); // Windows does not report every change, and Store apps are not known until they have drawn their window
             timer = new DispatcherTimer(TimeSpan.FromMilliseconds(20), DispatcherPriority.Send, (s, a) => Expire(), disp); timer.Stop();
         }
 
@@ -117,6 +118,7 @@ namespace MCHub
         IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
             if (msg != 0xFF) return IntPtr.Zero;
+            if (deskWatch && !desk.IsEnabled) desk.Start(); // the pointer may be on the desktop now
             // This runs for every movement of every mouse, so the report is read into one buffer, with nothing allocated.
             int size = report.Length; if (GetRawInputData(l, 0x10000003, report, ref size, Head) < Head + 24 || BitConverter.ToInt32(report, 0) != 0) return IntPtr.Zero;
             var device = new IntPtr(IntPtr.Size == 8 ? BitConverter.ToInt64(report, 8) : BitConverter.ToInt32(report, 8));
@@ -227,6 +229,22 @@ namespace MCHub
         {
             GetWindowThreadProcessId(hwnd, out int pid); if (pid == 0) return; if (pid == OwnPid) { front = hwnd; return; } // editing a profile must not switch away from it
             var p = FrontApp(hwnd, out bool starting); if (starting) return; front = hwnd; if (p != null) AppActivated?.Invoke(p);
+        }
+        // Windows' hover activation passes over the desktop, so the app pointed at before keeps the keyboard and its profile stays.
+        // Once the pointer has rested on the desktop for the hover delay, M Hub activates it, as a click would. Not while a button is held,
+        // as in a drag, and not out of Start, search or the taskbar's menus, which would close.
+        void WatchDesktop()
+        {
+            deskWatch = !test && engine.AutoSwitch && HoverActivate; if (!deskWatch) return;
+            var wait = TimeSpan.FromMilliseconds(Math.Max(50, HoverDelay)); if (desk.Interval != wait) desk.Interval = wait;
+        }
+        void CheckDesktop()
+        {
+            desk.Stop(); if (!deskWatch || !GetCursorPos(out var at)) return;
+            var h = GetAncestor(WindowFromPoint(at), 2); var fg = GetForegroundWindow(); // 2: the top window
+            if (h == fg || ButtonDown || !IsDesktop(h) || FrontApp(fg, out _) == null) { deskSeen = IntPtr.Zero; return; }
+            if (deskSeen != h) { deskSeen = h; desk.Start(); return; } // still on it one wait later
+            deskSeen = IntPtr.Zero; Activate(h);
         }
         public void CheckForeground() => disp.BeginInvoke(new Action(() => Report(GetForegroundWindow())));
 

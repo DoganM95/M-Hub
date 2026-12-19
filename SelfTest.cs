@@ -16,6 +16,7 @@ namespace MCHub
     {
         static readonly List<(string what, long at)> seen = new List<(string, long)>(); static readonly Stopwatch clock = Stopwatch.StartNew();
         static readonly List<string> log = new List<string>(); static int failed; static Native.HookProc kp, mp;
+        [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
 
         static void Check(string name, bool ok, string detail = "") { log.Add((ok ? "ok    " : "FAIL  ") + name + (ok || detail == "" ? "" : "  -> " + detail)); if (!ok) failed++; }
         static string Take(int wait = 200) { Thread.Sleep(wait); lock (seen) { var s = string.Join(" ", seen.Select(x => x.what)); seen.Clear(); return s; } }
@@ -162,6 +163,7 @@ namespace MCHub
             Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Left"); Check("left click can't be lost", e.Resolve("Left").Kind == Kind.Default); a.Buttons["Wing"] = new Binding { Kind = Kind.Mouse, Value = "1" }; e.Load(c); Check("left click can move to another button", e.Resolve("Left").Kind == Kind.Keys);
             Bind(new Binding { Kind = Kind.Keys, Keys = { F13 } }, "Centre"); e.Tap("Centre"); Expect("buttons 6 to 12 work once a signal arrives", "+7C -7C"); e.Paused = true; e.Tap("Centre"); Expect("pausing stops everything", ""); e.Paused = false;
             var speed = Native.WindowsPointerSpeed; Bind(new Binding { Kind = Kind.Mouse, Value = speed < 20 ? "faster" : "slower" }, "Centre"); e.Tap("Centre"); Thread.Sleep(80); Check("pointer speed can be nudged", e.PointerSpeed == (speed < 20 ? speed + 1 : 19)); c.AutoSwitch = true; e.Load(c); e.AppActivated("game.exe"); e.AppActivated("unknown.exe"); Check("and is back to normal after a profile change", e.PointerSpeed == speed);
+            var shell = Native.GetShellWindow(); if (shell != IntPtr.Zero) Check("the desktop is told apart from the taskbar, also Explorer's", Native.IsDesktop(shell) && !Native.IsDesktop(FindWindow("Shell_TrayWnd", null)));
             string fg = null; input.AppActivated += x => fg = x; input.CheckForeground(); Thread.Sleep(200); log.Add("      foreground app: " + (fg == null ? "none" : Path.GetFileName(fg)));
             var st = Native.MouseStatus(Device.Active, Native.HidPaths()); log.Add($"      {Device.Active.Name} connected={st.connected} battery={st.battery} vendor channel={(Native.VendorChannelPath(Device.Active) != null)}");
             Take(0);
