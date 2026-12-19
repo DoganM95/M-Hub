@@ -40,6 +40,7 @@ namespace MCHub
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "New profile";
+        public bool Off { get; set; }                                 // kept, but never used: its apps get the default profile. The default can't be off
         public List<string> Apps { get; set; } = new List<string>();  // executables, as full paths or just file names
         public int PointerSpeed { get; set; }                         // 1-20, 0 = leave Windows setting alone
         public int Dpi { get; set; }                                  // 50-4000 in steps of 50, for mice with M Hub's driver; 0 = the sensor's own
@@ -86,7 +87,7 @@ namespace MCHub
                 m.Hold = (m.Hold ?? new List<Step>()).Where(s => s != null).ToList();
                 m.Release = (m.Release ?? new List<Step>()).Where(s => s != null).ToList();
             }
-            DefaultProfile = Default.Id;
+            DefaultProfile = Default.Id; Default.Off = false;
             BackupFolder ??= "";
             Signals ??= new Dictionary<string, string>();
             DeviceId ??= "";

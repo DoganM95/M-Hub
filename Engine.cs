@@ -33,17 +33,17 @@ namespace MCHub
         // The engine keeps its own copy, so edits in the window can never change a profile halfway through a press.
         public void Load(Config c)
         {
-            var id = current.Id; cfg = Store.Clone(c); current = cfg.Profiles.FirstOrDefault(p => p.Id == id) ?? cfg.Default;
+            var id = current.Id; cfg = Store.Clone(c); current = cfg.Profiles.FirstOrDefault(p => p.Id == id && !p.Off) ?? cfg.Default; // a profile switched off while in use gives way to the default
             ApplySpeed(); ProfileChanged?.Invoke(current);
         }
         public bool Paused { get => paused; set { paused = value; if (value) StopMacros(); ApplySpeed(); ProfileChanged?.Invoke(current); } }
 
         public void Switch(string id)
         {
-            var p = cfg.Profiles.FirstOrDefault(x => x.Id == id) ?? cfg.Default; if (p.Id == current.Id) return;
+            var p = cfg.Profiles.FirstOrDefault(x => x.Id == id && !x.Off) ?? cfg.Default; if (p.Id == current.Id) return;
             current = p; nudge = 0; ApplySpeed(); ProfileChanged?.Invoke(p);
         }
-        public void AppActivated(string exe) { if (cfg.AutoSwitch) Switch((cfg.ForApp(exe) ?? cfg.Default).Id); }
+        public void AppActivated(string exe) { if (cfg.AutoSwitch) Switch((cfg.ForApp(exe) ?? cfg.Default).Id); } // Switch takes the default for a profile that is off
 
         int BaseSpeed => !paused && current.PointerSpeed > 0 ? current.PointerSpeed : Native.WindowsPointerSpeed;
         public int PointerSpeed => precision > 0 ? precision : paused ? BaseSpeed : Math.Max(1, Math.Min(20, BaseSpeed + nudge));
@@ -98,7 +98,7 @@ namespace MCHub
                 case Kind.Shift: if (Interlocked.Increment(ref shift) == 1) ShiftChanged?.Invoke(true); break;
                 case Kind.Precision: precision = int.TryParse(b.Value, out int s) && s >= 1 && s <= 20 ? s : 3; ApplySpeed(); break;
                 case Kind.Profile:
-                    var list = cfg.Profiles; int at = list.FindIndex(p => p.Id == current.Id);
+                    var list = cfg.Profiles.Where(p => !p.Off).ToList(); int at = list.FindIndex(p => p.Id == current.Id);
                     Switch(b.Value == "next" ? list[(at + 1) % list.Count].Id : b.Value == "prev" ? list[(at + list.Count - 1) % list.Count].Id : b.Value);
                     break;
                 case Kind.Macro: if (cfg.FindMacro(b.Value) is Macro m) Play(control, m, h.Released); break;

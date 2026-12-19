@@ -180,8 +180,8 @@ namespace MCHub
             foreach (var p in Cfg.Profiles.OrderByDescending(p => p.Id == Cfg.DefaultProfile).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 bool none = p.Id != Cfg.DefaultProfile && p.Apps.Count == 0; var i = new ListBoxItem { Tag = p };
-                var name = OneLine(T(p.Name, 13.5)); var sub = OneLine(T(p.Id == Cfg.DefaultProfile ? "Everywhere else" : none ? "No app linked" : string.Join(", ", p.Apps.Select(x => Path.GetFileNameWithoutExtension(x))), 11.5, "Muted", false, 1));
-                var d = new DockPanel(); var icon = AppIcon(p, 32); icon.Margin = new Thickness(0, 0, 12, 0); d.Children.Add(icon);
+                var name = OneLine(T(p.Name, 13.5)); var sub = OneLine(T((p.Off ? "Off · " : "") + (p.Id == Cfg.DefaultProfile ? "Everywhere else" : none ? "No app linked" : string.Join(", ", p.Apps.Select(x => Path.GetFileNameWithoutExtension(x)))), 11.5, "Muted", false, 1));
+                var d = new DockPanel(); var icon = AppIcon(p, 32); icon.Margin = new Thickness(0, 0, 12, 0); d.Children.Add(icon); if (p.Off) icon.Opacity = name.Opacity = 0.45;
                 var more = IconBtn("\uE712", "Options for " + p.Name, () => { ProfileList.SelectedItem = i; ProfileList.ContextMenu.PlacementTarget = i; ProfileList.ContextMenu.IsOpen = true; }); more.Focusable = false; more.Opacity = p == profile ? 1 : 0; DockPanel.SetDock(more, Dock.Right); d.Children.Add(more);
                 i.MouseEnter += (s, e) => more.Opacity = 1; i.MouseLeave += (s, e) => more.Opacity = p == profile ? 1 : 0;
                 if (p.Id == active) { var dot = new Ellipse { Width = 7, Height = 7, Fill = B("Good"), ToolTip = "Active now", Margin = new Thickness(6, 0, 2, 0) }; DockPanel.SetDock(dot, Dock.Right); d.Children.Add(dot); }
@@ -193,7 +193,7 @@ namespace MCHub
         void ProfilePicked(object s, SelectionChangedEventArgs e)
         {
             if (filling || !(ProfileList.SelectedItem is ListBoxItem i)) return;
-            StopRecording(); profile = (Profile)i.Tag; Draw(); FillEditor(); refresh.Start(); if (!Cfg.AutoSwitch) app.Engine.Switch(profile.Id);
+            StopRecording(); profile = (Profile)i.Tag; Draw(); FillEditor(); refresh.Start(); if (!Cfg.AutoSwitch && !profile.Off) app.Engine.Switch(profile.Id);
         }
         void ShowProfile(Profile p, bool settings = true) { StopRecording(); profile = p; if (settings) control = null; FillProfiles(); ProfileList.ScrollIntoView(ProfileList.SelectedItem); Draw(); FillEditor(); }
         void ShowProfileSettings(object s, RoutedEventArgs e) { ShowProfile(profile); EditorScroll.ScrollToTop(); FocusLater(nameBox); }
@@ -206,11 +206,14 @@ namespace MCHub
         {
             var m = ProfileList.ContextMenu; var p = profile; m.Items.Clear(); bool def = p.Id == Cfg.DefaultProfile;
             void Item(string icon, string text, Action a, bool on = true, string keys = "") { var i = new MenuItem { Header = text, Icon = icon, IsEnabled = on, InputGestureText = keys }; i.Click += (o, x) => a(); m.Items.Add(i); }
-            Item("\uE8AC", "Rename", StartRename, true, "F2"); Item("\uE71B", "Link an app", () => LinkApp(p), !def); Item("\uE768", "Use this profile now", () => { app.Cfg.AutoSwitch = false; app.Changed(); app.Engine.Switch(p.Id); RefreshAll(); Say(p.Name + " is on. Auto switch is off, so it stays on."); }, p.Id != app.Engine.Current.Id || Cfg.AutoSwitch); Item("\uE80F", "Make this the default", () => MakeDefault(p), !def);
+            Item("\uE8AC", "Rename", StartRename, true, "F2"); Item("\uE71B", "Link an app", () => LinkApp(p), !def); Item("\uE768", "Use this profile now", () => { app.Cfg.AutoSwitch = false; app.Changed(); app.Engine.Switch(p.Id); RefreshAll(); Say(p.Name + " is on. Auto switch is off, so it stays on."); }, !p.Off && (p.Id != app.Engine.Current.Id || Cfg.AutoSwitch)); Item("\uE80F", "Make this the default", () => MakeDefault(p), !def);
+            Item("\uE7E8", p.Off ? "Turn on" : "Turn off", () => SetOff(p, !p.Off), !def);
             m.Items.Add(new Separator()); Item("\uE8C8", "Duplicate", () => Duplicate(p)); Item("\uEDE1", "Export to a file", () => Export(p)); Item("\uE777", "Reset all buttons", () => { p.Buttons.Clear(); p.Shift.Clear(); Commit(); FillEditor(); Say("All buttons of " + p.Name + " are back to standard.", true); }, p.Buttons.Count + p.Shift.Count > 0);
             m.Items.Add(new Separator()); Item("\uE74D", "Delete", () => DeleteProfile(p), Cfg.Profiles.Count > 1, "Del");
         }
-        void MakeDefault(Profile p) { Cfg.DefaultProfile = p.Id; Commit(); ShowProfile(p); }
+        void MakeDefault(Profile p) { Cfg.DefaultProfile = p.Id; p.Off = false; Commit(); ShowProfile(p); }
+        // An off profile keeps its buttons and apps, but is never used: its apps get the default profile until it is turned on again.
+        void SetOff(Profile p, bool off) { if (p.Off == off || p.Id == Cfg.DefaultProfile) return; p.Off = off; Commit(); FillProfiles(); FillEditor(); Say(off ? $"{p.Name} is off. Its apps use {Cfg.Default.Name} until you turn it on again." : $"{p.Name} is on again.", true); }
         void Duplicate(Profile p) { var n = Store.Copy(p); n.Id = Guid.NewGuid().ToString("N"); n.Name += " copy"; n.Apps.Clear(); Cfg.Profiles.Add(n); Commit(); ShowProfile(n); StartRename(); }
         void DeleteProfile(Profile p)
         {
@@ -412,7 +415,7 @@ namespace MCHub
                     Add(Label("App, file, folder or web address")); Add(Box(b.Value, v => { b.Value = v; Set(); }));
                     Add(Pad(Btn("Browse", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Apps and files|*.*", DereferenceLinks = false }; if (d.ShowDialog(this) == true) { b.Value = "\"" + d.FileName + "\""; SetAndRefresh(); } })));
                     Add(T("To pass arguments, put the path in quotes and write them after it.", 12, "Muted", false, 10)); break;
-                case Kind.Profile: Add(Label("Switch to")); Add(Pick(new[] { ("Next profile", "next"), ("Previous profile", "prev") }.Concat(Cfg.Profiles.Select(p => (p.Name, p.Id))), b.Value, v => { b.Value = v; Set(); })); if (Cfg.AutoSwitch) Add(T("Switching with the active app takes over again when you change windows.", 12, "Muted", false, 10)); break;
+                case Kind.Profile: Add(Label("Switch to")); Add(Pick(new[] { ("Next profile", "next"), ("Previous profile", "prev") }.Concat(Cfg.Profiles.Select(p => (p.Off ? p.Name + " (off)" : p.Name, p.Id))), b.Value, v => { b.Value = v; Set(); })); if (Cfg.AutoSwitch) Add(T("Switching with the active app takes over again when you change windows.", 12, "Muted", false, 10)); break;
                 case Kind.Shift: Add(T("While you hold this button, every other button uses its shift layer. Set those up under “Shift layer” above the mouse.", 13, "Muted", false, 14)); break;
                 case Kind.Precision: Add(Label("Pointer speed while held")); Add(Speed(int.TryParse(b.Value, out int sp) ? sp : 3, 1, v => v + " of 20", v => { b.Value = v.ToString(); Set(); })); Add(T("Uses the Windows pointer speed, so games that read the mouse directly ignore it.", 12, "Muted", false, 10)); break;
                 case Kind.Default: Add(T(LayerShift.IsChecked == true ? "Does the same as in the normal layer." : "The button works the way Windows handles it without this app.", 13, "Muted", false, 14)); break;
@@ -434,7 +437,12 @@ namespace MCHub
         void FillProfileEditor()
         {
             var p = profile; void Add(UIElement e) => Editor.Children.Add(e);
-            Head("\uE713", "Profile settings", p.Name);
+            Head("\uE713", "Profile settings", p.Off ? p.Name + ", off" : p.Name);
+            if (p.Id != Cfg.DefaultProfile)
+            {
+                var on = new CheckBox { Content = "Profile is on", IsChecked = !p.Off }; OnToggle(on, () => SetOff(p, on.IsChecked != true)); Add(Pad(Row(on)));
+                if (p.Off) Add(T($"Off: it is never switched to, and its apps use {Cfg.Default.Name}. Its buttons stay as they are.", 12, "Accent", false, 8));
+            }
             Add(Label("Name")); nameBox = Box(p.Name, v => Rename(p, v), required: true); nameBox.Tag = p; Named(nameBox, "Name"); Add(nameBox); Add(Label("Switches on for"));
             if (p.Id == Cfg.DefaultProfile) Add(T("Every app that has no profile of its own. This is your default profile.", 13));
             else

@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.18.3")]
+[assembly: System.Reflection.AssemblyVersion("0.19.0")]
 [assembly: System.Reflection.AssemblyTitle("M Hub")]
 [assembly: System.Reflection.AssemblyProduct("M Hub")]
 
@@ -103,7 +103,7 @@ namespace MCHub
         {
             var m = tray.ContextMenuStrip.Items; m.Clear();
             m.Add("Open M Hub", null, (s, a) => ShowWindow()); m.Add(new Forms.ToolStripSeparator());
-            foreach (var p in Cfg.Profiles.Take(30))
+            foreach (var p in Cfg.Profiles.Where(p => !p.Off).Take(30))
                 ((Forms.ToolStripMenuItem)m.Add(p.Name, null, (s, a) => { Cfg.AutoSwitch = false; Changed(); Engine.Switch(p.Id); window?.RefreshAll(); })).Checked = p.Id == Engine.Current.Id; // picking one by hand keeps it
             m.Add(new Forms.ToolStripSeparator());
             ((Forms.ToolStripMenuItem)m.Add("Switch with active app", null, (s, a) => { Cfg.AutoSwitch = !Cfg.AutoSwitch; Changed(); Input.CheckForeground(); window?.RefreshAll(); })).Checked = Cfg.AutoSwitch;
