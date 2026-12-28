@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("0.19.0")]
+[assembly: System.Reflection.AssemblyVersion("0.19.1")]
 [assembly: System.Reflection.AssemblyTitle("M Hub")]
 [assembly: System.Reflection.AssemblyProduct("M Hub")]
 
@@ -74,7 +74,7 @@ namespace MCHub
         }
 
         /// <summary>M Hub gives back the memory it no longer needs: half a minute after start in the tray or after the window closed,
-        /// a few seconds after the window went behind another one, and once the window has been built and drawn. Not at once, as the window is often opened or used again right away.</summary>
+        /// a few seconds after the window went behind another one or was minimised, and once the window has been built and drawn. Not at once, as the window is often opened or used again right away.</summary>
         void TrimLater(int seconds) { trim.Stop(); trim.Interval = TimeSpan.FromSeconds(seconds); trim.Start(); }
 
         /// <summary>Ends this app under its old names, Mouse9 before 0.13 and MC Hub before 0.16: left running, both would act on every click.
@@ -114,7 +114,7 @@ namespace MCHub
 
         public void ShowWindow()
         {
-            if (window == null) { window = new MainWindow(this); window.Closed += (s, a) => { window = null; TrimLater(30); }; window.Deactivated += (s, a) => TrimLater(5); window.Activated += (s, a) => trim.Stop(); window.ContentRendered += (s, a) => TrimLater(3); }
+            if (window == null) { window = new MainWindow(this); window.Closed += (s, a) => { window = null; TrimLater(30); }; window.Deactivated += (s, a) => TrimLater(5); window.StateChanged += (s, a) => { if (window?.WindowState == WindowState.Minimized) TrimLater(5); }; window.Activated += (s, a) => trim.Stop(); window.ContentRendered += (s, a) => TrimLater(3); } // minimised: also when it never had the focus, as on a locked PC
             window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
         }
 

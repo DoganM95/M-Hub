@@ -31,7 +31,7 @@ Arguments: `--tray` starts in the tray, as autostart does. `--data <folder>` kee
 - **No personal data in the repo or a release.** `PathMap` in `MHub.csproj` keeps local folder names out of the exe. Commit with a GitHub noreply address. Before publishing, search the exe for user names and local paths.
 - **Light.** Measured with `tools/` on Windows 11 at 125% scaling:
   - About 2-3 MB private memory in the tray, and with the window in the background. About 28 MB while the window is being used.
-  - M Hub hands back memory it isn't using (`Native.Trim`: a full GC, then `SetProcessWorkingSetSize(-1, -1)`): 30 s after starting in the tray or after the window closes, 3 s after the window is drawn, 5 s after it goes behind another window.
+  - M Hub hands back memory it isn't using (`Native.Trim`: a full GC, then `SetProcessWorkingSetSize(-1, -1)`): 30 s after starting in the tray or after the window closes, 3 s after the window is drawn, 5 s after it goes behind another window or is minimised.
   - The window is drawn by the CPU (`RenderMode.SoftwareOnly`), so the graphics driver is never loaded and stays out of memory.
   - The 1 ms timer (`timeBeginPeriod`) is on only while a macro or a shortcut's key gap runs. `Native.KeepTimerPrecision` stops Windows 11 from ignoring it in a process with no visible window.
   - Idle CPU is under 0.1% of one core, almost all of it Windows delivering mouse movement.
